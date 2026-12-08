@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"equipo-licencias/internal/holidays"
+	"equipo-licencias/internal/model"
 	"equipo-licencias/internal/store"
 )
 
@@ -82,5 +84,21 @@ func TestAdminOnly(t *testing.T) {
 	// las listas vacías salen como [] y no como null
 	if rec := do(h, "GET", "/api/leaves", ""); strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Fatalf("/api/leaves vacío = %q", rec.Body.String())
+	}
+}
+
+// Firestore devuelve las listas vacías como nil; el front espera siempre un array.
+func TestPeopleEmptyHomeOfficeDaysIsArray(t *testing.T) {
+	st, err := store.NewJSONStore(filepath.Join(t.TempDir(), "data.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreatePerson(context.Background(), model.Person{Name: "Sin HO"}); err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Store: st, Holidays: holidays.NewService(), Auth: NewAuth("x")}).Handler("")
+	body := do(h, "GET", "/api/people", "").Body.String()
+	if !strings.Contains(body, `"homeOfficeDays":[]`) {
+		t.Fatalf("homeOfficeDays debería ser [], respuesta: %s", body)
 	}
 }

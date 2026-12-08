@@ -107,6 +107,12 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, err)
 		return
 	}
+	// Firestore devuelve las listas vacías como nil: siempre mandar [] al front
+	for i := range people {
+		if people[i].HomeOfficeDays == nil {
+			people[i].HomeOfficeDays = []int{}
+		}
+	}
 	sort.Slice(people, func(i, j int) bool { return strings.ToLower(people[i].Name) < strings.ToLower(people[j].Name) })
 	writeJSON(w, http.StatusOK, people)
 }

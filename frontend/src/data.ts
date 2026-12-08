@@ -44,7 +44,11 @@ export function useAppData(): AppData {
   const [isAdmin, setIsAdmin] = useState(false);
   const requested = useRef(new Set<number>());
 
-  const reloadPeople = useCallback(async () => setPeople((await api.listPeople()) ?? []), []);
+  const reloadPeople = useCallback(async () => {
+    const list = (await api.listPeople()) ?? [];
+    // por si el backend manda null en vez de []
+    setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [] })));
+  }, []);
   const reloadLeaves = useCallback(async () => setLeaves((await api.listLeaves()) ?? []), []);
   const reloadHOExceptions = useCallback(async () => setHOExceptions((await api.listHOExceptions()) ?? []), []);
   const reloadHolidays = useCallback(async (year: number) => {

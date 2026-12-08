@@ -7,6 +7,8 @@ function parseDMY(text: string): string | null {
   if (!m) return null;
   const [, dd, mm, yyyy] = m;
   const d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+  // años fuera de rango (ej: 0202 a medio tipear) harían cálculos enormes
+  if (Number(yyyy) < 2000 || Number(yyyy) > 2100) return null;
   if (d.getFullYear() !== Number(yyyy) || d.getMonth() !== Number(mm) - 1 || d.getDate() !== Number(dd)) return null;
   return `${yyyy}-${mm}-${dd}`;
 }
