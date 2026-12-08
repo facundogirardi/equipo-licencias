@@ -353,3 +353,4 @@ td.tile-cell { padding: 0.3rem; }
 .auth-brand { font-weight: 600; color: var(--primary); }
 .auth-card .modal-actions { margin-top: 0.2rem; }
 code.secret { font-size: 1.05rem; padding: 0.1rem 0.4rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: all; }
+label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text); }

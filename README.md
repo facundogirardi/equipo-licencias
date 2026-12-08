@@ -89,7 +89,7 @@ Después abrí http://localhost:8080.
 ## Seguridad
 
 - **Login con usuario y contraseña.** No hay registro abierto: un administrador crea cada usuario con una contraseña temporal, que se cambia obligatoriamente en el primer ingreso. Las contraseñas se guardan con **argon2id** y tienen al menos 10 caracteres.
-- **Sesión** en una cookie `HttpOnly`, `Secure` y `SameSite=Strict`, firmada con HMAC y con vencimiento a las 12 horas. Cambiar la contraseña, resetearla o deshabilitar al usuario cierra sus sesiones abiertas.
+- **Sesión** en una cookie `HttpOnly`, `Secure` y `SameSite=Strict`, firmada con HMAC y con vencimiento a las 12 horas (30 días con *Recordarme en este dispositivo*). Cambiar la contraseña, resetearla o deshabilitar al usuario cierra sus sesiones abiertas.
 - **Toda la API exige sesión**, salvo `/api/me`, el login y el logout. Las rutas de administración devuelven 403 a los miembros.
 - **Fuerza bruta:** después de 5 intentos fallidos para un usuario (o 20 desde una IP) el login se bloquea 15 minutos. El mensaje de error y el tiempo de respuesta son iguales exista o no el usuario.
 - **CSRF:** las peticiones que modifican datos exigen el encabezado `X-Requested-With: equipo-licencias`, que un sitio ajeno no puede enviar.
@@ -100,7 +100,8 @@ Después abrí http://localhost:8080.
 
 1. **Primera vez:** entrar con el usuario `admin` (o el de `ADMIN_USERNAME`) y la contraseña de `ADMIN_PASSWORD`. En Cloud Run: `gcloud secrets versions access latest --secret equipo-admin-password`. La app pide elegir una contraseña nueva.
 2. **Sumar al equipo:** en **Usuarios → Nuevo usuario** se crea cada cuenta con rol *Miembro* o *Administrador*. La app genera una contraseña temporal y la muestra una sola vez para pasársela a la persona por un canal privado.
-3. **Olvido de contraseña:** un administrador usa **Resetear clave** y le pasa la nueva clave temporal.
+3. **Recordarme:** en el ingreso, *Recordarme en este dispositivo* guarda el usuario y mantiene la sesión 30 días (si no, vence a las 12 horas). La contraseña la guarda el navegador si aceptás cuando lo ofrece.
+4. **Olvido de contraseña:** un administrador usa **Resetear clave** y le pasa la nueva clave temporal.
 
 ## API
 
@@ -109,7 +110,7 @@ Todas las rutas, salvo las tres primeras, requieren sesión. Las que modifican d
 | Método | Ruta | |
 |---|---|---|
 | GET | `/api/me` | usuario de la sesión, o `{"user": null}` |
-| POST | `/api/auth/login` | `{username, password}` |
+| POST | `/api/auth/login` | `{username, password, remember}` |
 | POST | `/api/auth/logout` | cierra la sesión |
 | POST | `/api/auth/password` | cambiar la propia contraseña `{current, new}` |
 | GET/POST | `/api/users` | listar / crear usuario `{username, name, role, password}` (admin) |

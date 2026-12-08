@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"equipo-licencias/internal/holidays"
 	"equipo-licencias/internal/model"
@@ -238,5 +239,24 @@ func TestPeopleEmptyHomeOfficeDaysIsArray(t *testing.T) {
 	}
 	if body := a.want("GET", "/api/leaves", "", http.StatusOK).Body.String(); strings.TrimSpace(body) != "[]" {
 		t.Fatalf("/api/leaves vacío = %q", body)
+	}
+}
+
+func TestRememberMeExtendsSession(t *testing.T) {
+	h, _ := newTestServer(t)
+	short := &client{t: t, h: h}
+	short.login("admin", adminPw)
+	long := &client{t: t, h: h}
+	long.want("POST", "/api/auth/login", `{"username":"admin","password":"`+adminPw+`","remember":true}`, http.StatusOK)
+	if d := time.Until(short.cookie.Expires); d > sessionTTL+time.Minute {
+		t.Fatalf("sesión normal dura %v", d)
+	}
+	if d := time.Until(long.cookie.Expires); d < rememberTTL-time.Minute {
+		t.Fatalf("sesión con recordarme dura %v, want ~%v", d, rememberTTL)
+	}
+	// al cambiar la contraseña se mantiene el "recordarme"
+	long.want("POST", "/api/auth/password", `{"current":"`+adminPw+`","new":"Admin-definitiva-9"}`, http.StatusOK)
+	if d := time.Until(long.cookie.Expires); d < rememberTTL-time.Hour {
+		t.Fatalf("después del cambio de clave la sesión dura %v", d)
 	}
 }

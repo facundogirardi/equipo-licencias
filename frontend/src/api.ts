@@ -31,7 +31,8 @@ type UserResp = { user: User | null };
 
 export const api = {
   me: () => request<UserResp>("GET", "/api/me"),
-  login: (username: string, password: string) => request<UserResp>("POST", "/api/auth/login", { username, password }),
+  login: (username: string, password: string, remember: boolean) =>
+    request<UserResp>("POST", "/api/auth/login", { username, password, remember }),
   logout: () => request<void>("POST", "/api/auth/logout"),
   changePassword: (current: string, next: string) =>
     request<UserResp>("POST", "/api/auth/password", { current, new: next }),

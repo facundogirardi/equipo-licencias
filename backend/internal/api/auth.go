@@ -26,6 +26,7 @@ import (
 const (
 	sessionCookie = "session"
 	sessionTTL    = 12 * time.Hour
+	rememberTTL   = 30 * 24 * time.Hour // con "recordarme en este dispositivo"
 	// csrfHeader lo manda el front en toda petición que modifica datos. Un formulario
 	// de otro sitio no puede agregar encabezados propios, así que no pasa este control.
 	csrfHeader = "X-Requested-With"
@@ -148,8 +149,8 @@ func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u model.User) {
-	exp := time.Now().Add(sessionTTL)
+func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u model.User, ttl time.Duration) {
+	exp := time.Now().Add(ttl)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: s.Auth.cookieValue(u, exp), Path: "/", Expires: exp,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode,
@@ -334,6 +335,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -368,7 +370,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("login", "user", name)
-	s.setSession(w, r, u)
+	ttl := sessionTTL
+	if in.Remember {
+		ttl = rememberTTL
+	}
+	s.setSession(w, r, u, ttl)
 	writeJSON(w, http.StatusOK, map[string]any{"user": view(u)})
 }
 
@@ -405,7 +411,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, err)
 		return
 	}
-	s.setSession(w, r, u)
+	s.setSession(w, r, u, remainingTTL(r))
 	writeJSON(w, http.StatusOK, map[string]any{"user": view(u)})
 }
 
@@ -425,4 +431,22 @@ func EnsureAdmin(ctx context.Context, st store.Store, username, password string)
 		Username: username, Name: "Administrador", Role: model.RoleAdmin,
 		PasswordHash: hashPassword(password), MustChange: true, CreatedAt: time.Now().UTC(),
 	})
+}
+
+// remainingTTL devuelve lo que le queda a la sesión actual (mínimo sessionTTL), para
+// que al cambiar la contraseña no se pierda el "recordarme" de ese dispositivo.
+func remainingTTL(r *http.Request) time.Duration {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return sessionTTL
+	}
+	parts := strings.Split(c.Value, ".")
+	if len(parts) != 4 {
+		return sessionTTL
+	}
+	exp, err := strconv.ParseInt(parts[2], 10, 64)
+	if left := time.Until(time.Unix(exp, 0)); err == nil && left > sessionTTL {
+		return left
+	}
+	return sessionTTL
 }

@@ -2,10 +2,15 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { User } from "../types";
 
+// Solo se guarda el usuario; la contraseña la guarda el navegador si la persona acepta.
+const SAVED_USER = "equipo:usuario";
+
 /** Pantalla de ingreso: nada de la app se ve ni se pide al servidor sin sesión. */
 export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
-  const [username, setUsername] = useState("");
+  const saved = localStorage.getItem(SAVED_USER) ?? "";
+  const [username, setUsername] = useState(saved);
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(saved !== "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -14,7 +19,9 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const { user } = await api.login(username.trim(), password);
+      const { user } = await api.login(username.trim(), password, remember);
+      if (remember) localStorage.setItem(SAVED_USER, username.trim());
+      else localStorage.removeItem(SAVED_USER);
       if (user) onLogin(user);
     } catch (err) {
       setError((err as Error).message);
@@ -26,24 +33,28 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
 
   return (
     <div className="auth-page">
-      <form className="card auth-card" onSubmit={submit}>
+      <form className="card auth-card" onSubmit={submit} method="post" action="/api/auth/login">
         <div className="auth-brand">
           <span className="brand-mark">◆</span> Equipo · Licencias y Home Office
         </div>
         <h1>Ingresar</h1>
         <label>
           Usuario
-          <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+          <input id="username" name="username" autoFocus={!saved} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} required />
         </label>
         <label>
           Contraseña
-          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input id="password" name="password" type="password" autoFocus={!!saved} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Recordarme en este dispositivo (usuario y sesión por 30 días)
         </label>
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? "Verificando…" : "Ingresar"}
         </button>
-        <p className="muted small">¿No tenés usuario o te olvidaste la contraseña? Pedíselo a un administrador del equipo.</p>
+        <p className="muted small">Para guardar también la contraseña, aceptá cuando el navegador lo ofrezca. No marques "Recordarme" en una computadora compartida. ¿No tenés usuario o te olvidaste la contraseña? Pedíselo a un administrador.</p>
       </form>
     </div>
   );
