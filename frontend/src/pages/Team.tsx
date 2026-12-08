@@ -1,0 +1,146 @@
+import { useState, type FormEvent } from "react";
+import { api } from "../api";
+import { ReadOnlyNotice } from "../components/AdminButton";
+import type { AppData } from "../data";
+import { WEEKDAYS } from "../dates";
+import type { Person } from "../types";
+
+export function TeamPage({ data }: { data: AppData }) {
+  const { people, leaves, reloadPeople, reloadLeaves, isAdmin } = data;
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await api.createPerson({ name, email: "", homeOfficeDays: [] });
+      await reloadPeople();
+      setName("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveEdit(p: Person) {
+    if (!editing) return;
+    try {
+      await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays });
+      await reloadPeople();
+      setEditing(null);
+    } catch (err) {
+      alert((err as Error).message);
+    }
+  }
+
+  async function remove(p: Person) {
+    const n = leaves.filter((l) => l.personId === p.id).length;
+    const extra = n > 0 ? `\nTambién se borrarán sus ${n} licencia(s) cargada(s).` : "";
+    if (!confirm(`¿Quitar a ${p.name} del equipo?${extra}`)) return;
+    try {
+      await api.deletePerson(p.id);
+      await Promise.all([reloadPeople(), reloadLeaves()]);
+    } catch (err) {
+      alert((err as Error).message);
+    }
+  }
+
+  return (
+    <section>
+      <h1>Equipo</h1>
+
+      {!isAdmin && <ReadOnlyNotice what="el equipo" />}
+      {isAdmin && (
+        <form className="card form-row" onSubmit={add}>
+          <h2>Agregar persona</h2>
+          <label className="grow">
+            Nombre y apellido
+            <input value={name} required maxLength={100} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button type="submit" disabled={saving}>
+            Agregar
+          </button>
+          {error && <span className="error">{error}</span>}
+        </form>
+      )}
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Home office</th>
+              <th className="num">Licencias</th>
+              {isAdmin && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {people.length === 0 && (
+              <tr>
+                <td colSpan={isAdmin ? 4 : 3} className="muted center">
+                  Todavía no hay nadie en el equipo.
+                </td>
+              </tr>
+            )}
+            {people.map((p) =>
+              editing?.id === p.id ? (
+                <tr key={p.id} className="editing">
+                  <td>
+                    <input
+                      value={editing.name}
+                      autoFocus
+                      maxLength={100}
+                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                      onKeyDown={(e) => e.key === "Enter" && saveEdit(p)}
+                    />
+                  </td>
+                  <td />
+                  <td />
+                  <td className="actions">
+                    <button className="link" onClick={() => saveEdit(p)}>
+                      Guardar
+                    </button>
+                    <button className="link" onClick={() => setEditing(null)}>
+                      Cancelar
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>
+                    {p.homeOfficeDays.length === 0 ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      WEEKDAYS.filter((w) => p.homeOfficeDays.includes(w.n)).map((w) => (
+                        <span key={w.n} className="pill">
+                          {w.short}
+                        </span>
+                      ))
+                    )}
+                  </td>
+                  <td className="num">{leaves.filter((l) => l.personId === p.id).length}</td>
+                  {isAdmin && (
+                    <td className="actions">
+                      <button className="link" onClick={() => setEditing({ id: p.id, name: p.name })}>
+                        Editar
+                      </button>
+                      <button className="link danger" onClick={() => remove(p)}>
+                        Quitar
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
