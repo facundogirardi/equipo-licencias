@@ -27,16 +27,23 @@ type Server struct {
 }
 
 // Handler arma el router: /api/* para la API y el resto sirve el front (SPA).
-// Equipo, home office y feriados extra solo los modifica el administrador;
-// las licencias las puede cargar cualquiera del equipo.
+// Toda la API exige sesión (ver protect). Equipo, home office, feriados extra y
+// usuarios solo los modifica un administrador; las licencias las carga cualquier usuario.
 func (s *Server) Handler(staticDir string) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 
 	mux.HandleFunc("GET /api/me", s.me)
-	mux.HandleFunc("POST /api/admin/login", s.login)
-	mux.HandleFunc("POST /api/admin/logout", s.logout)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("POST /api/auth/password", s.changePassword)
+
+	mux.HandleFunc("GET /api/users", s.adminOnly(s.listUsers))
+	mux.HandleFunc("POST /api/users", s.adminOnly(s.createUser))
+	mux.HandleFunc("PUT /api/users/{username}", s.adminOnly(s.updateUser))
+	mux.HandleFunc("POST /api/users/{username}/password", s.adminOnly(s.resetPassword))
+	mux.HandleFunc("DELETE /api/users/{username}", s.adminOnly(s.deleteUser))
 
 	mux.HandleFunc("GET /api/people", s.listPeople)
 	mux.HandleFunc("POST /api/people", s.adminOnly(s.createPerson))
@@ -62,7 +69,7 @@ func (s *Server) Handler(staticDir string) http.Handler {
 	if staticDir != "" {
 		mux.Handle("/", spaHandler(staticDir))
 	}
-	return logRequests(mux)
+	return logRequests(securityHeaders(s.protect(mux)))
 }
 
 // ---------- personas ----------
@@ -392,5 +399,21 @@ func logRequests(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.code, "dur", time.Since(start).String())
 		}
+	})
+}
+
+// securityHeaders agrega encabezados que bloquean incrustar la app en otro sitio,
+// adivinar tipos de contenido y cargar scripts de terceros.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
 	})
 }

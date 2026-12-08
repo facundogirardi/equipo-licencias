@@ -28,12 +28,11 @@ export interface AppData {
   reloadHOExceptions: () => Promise<void>;
   personName: (id: string) => string;
   isAdmin: boolean;
-  setIsAdmin: (v: boolean) => void;
   loading: boolean;
   error: string | null;
 }
 
-export function useAppData(): AppData {
+export function useAppData(isAdmin: boolean): AppData {
   const [people, setPeople] = useState<Person[]>([]);
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<string[]>([]);
@@ -41,7 +40,6 @@ export function useAppData(): AppData {
   const [hoExceptions, setHOExceptions] = useState<HOException[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
   const requested = useRef(new Set<number>());
 
   const reloadPeople = useCallback(async () => {
@@ -75,7 +73,6 @@ export function useAppData(): AppData {
       reloadPeople(),
       reloadLeaves(),
       reloadHOExceptions(),
-      api.me().then((m) => setIsAdmin(!!m?.admin)),
       api.leaveTypes().then((t) => setLeaveTypes(t ?? [])),
     ])
       .catch((e) => setError(String(e.message ?? e)))
@@ -113,7 +110,6 @@ export function useAppData(): AppData {
     reloadHOExceptions,
     personName: (id) => names.get(id) ?? "(sin persona)",
     isAdmin,
-    setIsAdmin,
     loading,
     error,
   };

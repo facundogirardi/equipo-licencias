@@ -24,6 +24,7 @@ type jsonData struct {
 	Leaves        []model.Leave        `json:"leaves"`
 	ExtraHolidays []model.ExtraHoliday `json:"extraHolidays"`
 	HOExceptions  []model.HOException  `json:"hoExceptions"`
+	Users         []model.User         `json:"users"`
 }
 
 func NewJSONStore(path string) (*JSONStore, error) {

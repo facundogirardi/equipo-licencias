@@ -67,3 +67,25 @@ type HOException struct {
 }
 
 func HOExceptionID(personID, date string) string { return personID + "_" + date }
+
+// Roles de usuario.
+const (
+	RoleAdmin  = "admin"  // gestiona equipo, home office, feriados, licencias y usuarios
+	RoleMember = "member" // ve todo y carga licencias
+)
+
+// User es una cuenta para entrar a la app. El ID del documento es el username en minúsculas.
+// Las etiquetas json son para el archivo local: la API nunca devuelve este tipo (ver userView).
+type User struct {
+	Username     string `json:"username" firestore:"-"`
+	Name         string `json:"name" firestore:"name"`
+	Role         string `json:"role" firestore:"role"`
+	PasswordHash string `json:"passwordHash" firestore:"passwordHash"`
+	MustChange   bool   `json:"mustChange" firestore:"mustChange"`
+	Disabled     bool   `json:"disabled" firestore:"disabled"`
+	// SessionVersion se incrementa al cambiar la clave o deshabilitar al usuario:
+	// invalida todas sus sesiones abiertas.
+	SessionVersion int       `json:"sessionVersion" firestore:"sessionVersion"`
+	CreatedAt      time.Time `json:"createdAt" firestore:"createdAt"`
+	LastLogin      time.Time `json:"lastLogin" firestore:"lastLogin"`
+}

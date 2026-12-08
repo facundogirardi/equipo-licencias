@@ -35,10 +35,15 @@ func main() {
 			os.Exit(1)
 		}
 		adminPassword = "admin"
-		slog.Warn("ADMIN_PASSWORD no está definido: en local la contraseña de administrador es 'admin'")
+		slog.Warn("ADMIN_PASSWORD no está definido: en local el primer usuario es admin con la clave temporal 'admin'")
 	}
 
-	srv := &api.Server{Store: st, Holidays: holidays.NewService(), Auth: api.NewAuth(adminPassword)}
+	if err := api.EnsureAdmin(ctx, st, env("ADMIN_USERNAME", "admin"), adminPassword); err != nil {
+		slog.Error("no se pudo crear el administrador inicial", "err", err)
+		os.Exit(1)
+	}
+	// SESSION_SECRET firma las sesiones; si no está, se deriva de ADMIN_PASSWORD.
+	srv := &api.Server{Store: st, Holidays: holidays.NewService(), Auth: api.NewAuth(env("SESSION_SECRET", adminPassword))}
 	staticDir := env("STATIC_DIR", "../frontend/dist")
 	if _, err := os.Stat(staticDir); err != nil {
 		slog.Warn("no se encontró el front compilado; solo se sirve la API", "dir", staticDir)

@@ -2,7 +2,7 @@
 
 🌐 **Demo online:** https://equipo-licencias-771709309271.southamerica-east1.run.app
 
-> Es una versión de demostración: cargá solo datos de prueba, no información real del equipo.
+> Pide usuario y contraseña: las cuentas las crea un administrador (ver [Cómo ingresar](#cómo-ingresar)). Antes de cargar datos reales del equipo, validalo con el área de seguridad.
 
 Web interna para el equipo:
 
@@ -10,7 +10,7 @@ Web interna para el equipo:
 - **Home Office**: días fijos de HO de cada persona, cambios puntuales por fecha, detalle semanal y alertas cuando alguien tiene HO en un feriado o va menos de 2 días presenciales por semana.
 - **Feriados**: feriados nacionales de Argentina, más feriados o días no laborables extra que cargue el equipo (por ejemplo, el Día del Bancario, el 6/11).
 - **Equipo**: agregar, editar y quitar personas.
-- **Permisos**: cualquiera puede ver el calendario, el equipo y cargar licencias. Editar o borrar licencias, exportar el CSV, modificar el equipo y ver las pestañas **Home Office** y **Feriados** es solo para el administrador: se entra con el botón 🔒 Admin, arriba a la derecha.
+- **Usuarios y permisos**: para entrar hace falta usuario y contraseña; sin sesión no se ve nada ni responde la API. Los **miembros** ven el calendario, las licencias y el equipo, y cargan licencias. Los **administradores** además editan y borran licencias, exportan el CSV, gestionan el equipo, el home office, los feriados y los usuarios (pestaña **Usuarios**).
 - **Calendario**: vista mensual con todo junto.
 
 | Capa | Tecnología |
@@ -82,12 +82,39 @@ Después abrí http://localhost:8080.
 | `GOOGLE_CLOUD_PROJECT` | — | Proyecto de GCP (obligatorio si `STORE=firestore`) |
 | `FIRESTORE_DATABASE` | `(default)` | ID de la base de Firestore |
 | `STATIC_DIR` | `../frontend/dist` | Carpeta del front compilado |
-| `ADMIN_PASSWORD` | `admin` (solo en local) | Contraseña del administrador. Obligatoria con `STORE=firestore` |
+| `ADMIN_USERNAME` | `admin` | Usuario del primer administrador, que se crea solo si todavía no hay usuarios |
+| `ADMIN_PASSWORD` | `admin` (solo en local) | Contraseña **temporal** de ese primer administrador: se cambia en el primer ingreso. Obligatoria con `STORE=firestore` |
+| `SESSION_SECRET` | derivado de `ADMIN_PASSWORD` | Clave para firmar las sesiones. Si cambia, se cierran todas las sesiones |
+
+## Seguridad
+
+- **Login con usuario y contraseña.** No hay registro abierto: un administrador crea cada usuario con una contraseña temporal, que se cambia obligatoriamente en el primer ingreso. Las contraseñas se guardan con **argon2id** y tienen al menos 10 caracteres.
+- **Sesión** en una cookie `HttpOnly`, `Secure` y `SameSite=Strict`, firmada con HMAC y con vencimiento a las 12 horas. Cambiar la contraseña, resetearla o deshabilitar al usuario cierra sus sesiones abiertas.
+- **Toda la API exige sesión**, salvo `/api/me`, el login y el logout. Las rutas de administración devuelven 403 a los miembros.
+- **Fuerza bruta:** después de 5 intentos fallidos para un usuario (o 20 desde una IP) el login se bloquea 15 minutos. El mensaje de error y el tiempo de respuesta son iguales exista o no el usuario.
+- **CSRF:** las peticiones que modifican datos exigen el encabezado `X-Requested-With: equipo-licencias`, que un sitio ajeno no puede enviar.
+- **Encabezados:** CSP sin scripts de terceros, `X-Frame-Options: DENY` y `nosniff`.
+- Un administrador no puede borrarse, deshabilitarse ni quitarse el rol a sí mismo, así que siempre queda al menos uno.
+
+## Cómo ingresar
+
+1. **Primera vez:** entrar con el usuario `admin` (o el de `ADMIN_USERNAME`) y la contraseña de `ADMIN_PASSWORD`. En Cloud Run: `gcloud secrets versions access latest --secret equipo-admin-password`. La app pide elegir una contraseña nueva.
+2. **Sumar al equipo:** en **Usuarios → Nuevo usuario** se crea cada cuenta con rol *Miembro* o *Administrador*. La app genera una contraseña temporal y la muestra una sola vez para pasársela a la persona por un canal privado.
+3. **Olvido de contraseña:** un administrador usa **Resetear clave** y le pasa la nueva clave temporal.
 
 ## API
 
+Todas las rutas, salvo las tres primeras, requieren sesión. Las que modifican datos requieren además el encabezado `X-Requested-With: equipo-licencias`.
+
 | Método | Ruta | |
 |---|---|---|
+| GET | `/api/me` | usuario de la sesión, o `{"user": null}` |
+| POST | `/api/auth/login` | `{username, password}` |
+| POST | `/api/auth/logout` | cierra la sesión |
+| POST | `/api/auth/password` | cambiar la propia contraseña `{current, new}` |
+| GET/POST | `/api/users` | listar / crear usuario `{username, name, role, password}` (admin) |
+| PUT/DELETE | `/api/users/{username}` | editar `{name, role, disabled}` / borrar (admin) |
+| POST | `/api/users/{username}/password` | resetear con una contraseña temporal `{password}` (admin) |
 | GET/POST | `/api/people` | listar / crear persona `{name, email, homeOfficeDays:[1..5]}` |
 | PUT/DELETE | `/api/people/{id}` | editar / borrar (también borra sus licencias) |
 | GET | `/api/leave-types` | tipos de licencia válidos |
@@ -102,7 +129,7 @@ Los tipos de licencia se editan en `backend/internal/model/model.go` (`LeaveType
 
 ## Deploy en GCP (Cloud Run + Firestore)
 
-> ⚠️ **Importante:** la app no tiene login propio. **No la publiques con acceso público.** Más abajo explico cómo restringir el acceso con IAP o con IAM.
+> La app tiene login propio, así que puede publicarse con `--allow-unauthenticated`. Si además querés que solo llegue gente de tu organización, podés sumar IAP (ver más abajo).
 
 ```bash
 PROJECT_ID=mi-proyecto
@@ -124,7 +151,7 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
   --member="serviceAccount:$SERVICE@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/datastore.user"
 
-# 4) Guardar la contraseña de administrador en Secret Manager (no en el código)
+# 4) Guardar la contraseña temporal del primer administrador en Secret Manager (no en el código)
 gcloud services enable secretmanager.googleapis.com
 printf '%s' 'UNA-CONTRASEÑA-LARGA' | gcloud secrets create equipo-admin-password --data-file=-
 gcloud secrets add-iam-policy-binding equipo-admin-password \
@@ -138,13 +165,16 @@ gcloud run deploy $SERVICE \
   --service-account "$SERVICE@$PROJECT_ID.iam.gserviceaccount.com" \
   --set-env-vars "STORE=firestore,GOOGLE_CLOUD_PROJECT=$PROJECT_ID" \
   --set-secrets "ADMIN_PASSWORD=equipo-admin-password:latest" \
-  --no-allow-unauthenticated \
+  --allow-unauthenticated \
   --min-instances 0 --max-instances 2 --memory 256Mi
 ```
 
 Con este tamaño de equipo, Cloud Run y Firestore suelen entrar en la capa gratuita, o costar muy poco.
 
-### Restringir el acceso al equipo
+### Restringir el acceso a la red o a la organización (opcional)
+
+El login de la app alcanza para uso normal. Si la política de seguridad pide además que la app no sea accesible desde Internet:
+
 
 - **Opción A, IAP (recomendada).** Identity-Aware Proxy pide login con cuenta Google o Workspace y permite solo a los usuarios o grupos que elijas. Se activa en el servicio de Cloud Run (`gcloud run services update $SERVICE --region $REGION --iap`) y después se da el rol `roles/iap.httpsResourceAccessor` a cada persona o al grupo del equipo. Si el banco tiene su propio proveedor de identidad o reglas de red, consultalo con el área de seguridad o infraestructura.
 - **Opción B, IAM simple.** Se da `roles/run.invoker` a cada persona. Sirve para pruebas, pero el navegador necesita un token, así que para uso diario conviene IAP.

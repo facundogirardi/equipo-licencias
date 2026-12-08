@@ -1,9 +1,15 @@
-import type { Holiday, HOException, Leave, LeaveInput, Person, PersonInput } from "./types";
+import type { Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, User, UserInput } from "./types";
+
+/** Se dispara cuando el servidor responde 401: la sesión venció o la cerraron. */
+export const AUTH_LOST = "auth-lost";
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { "X-Requested-With": "equipo-licencias" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(url, {
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers,
+    credentials: "same-origin",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -14,16 +20,29 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     } catch {
       /* respuesta sin JSON */
     }
+    if (res.status === 401 && !url.startsWith("/api/auth/")) window.dispatchEvent(new Event(AUTH_LOST));
     throw new Error(msg);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
+type UserResp = { user: User | null };
+
 export const api = {
-  me: () => request<{ admin: boolean }>("GET", "/api/me"),
-  login: (password: string) => request<{ admin: boolean }>("POST", "/api/admin/login", { password }),
-  logout: () => request<void>("POST", "/api/admin/logout"),
+  me: () => request<UserResp>("GET", "/api/me"),
+  login: (username: string, password: string) => request<UserResp>("POST", "/api/auth/login", { username, password }),
+  logout: () => request<void>("POST", "/api/auth/logout"),
+  changePassword: (current: string, next: string) =>
+    request<UserResp>("POST", "/api/auth/password", { current, new: next }),
+
+  listUsers: () => request<User[]>("GET", "/api/users"),
+  createUser: (u: UserInput) => request<User>("POST", "/api/users", u),
+  updateUser: (username: string, u: { name: string; role: Role; disabled: boolean }) =>
+    request<User>("PUT", `/api/users/${encodeURIComponent(username)}`, u),
+  resetPassword: (username: string, password: string) =>
+    request<User>("POST", `/api/users/${encodeURIComponent(username)}/password`, { password }),
+  deleteUser: (username: string) => request<void>("DELETE", `/api/users/${encodeURIComponent(username)}`),
 
   listPeople: () => request<Person[]>("GET", "/api/people"),
   createPerson: (p: PersonInput) => request<Person>("POST", "/api/people", p),

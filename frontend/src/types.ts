@@ -36,3 +36,22 @@ export interface HOException {
   homeOffice: boolean;
   note: string;
 }
+
+export type Role = "admin" | "member";
+
+export interface User {
+  username: string;
+  name: string;
+  role: Role;
+  mustChange: boolean;
+  disabled: boolean;
+  createdAt: string;
+  lastLogin: string;
+}
+
+export interface UserInput {
+  username: string;
+  name: string;
+  role: Role;
+  password: string;
+}

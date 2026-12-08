@@ -10,6 +10,7 @@ import (
 )
 
 var ErrNotFound = errors.New("no encontrado")
+var ErrExists = errors.New("ya existe")
 
 // Store abstrae la persistencia: archivo JSON en local, Firestore en GCP.
 type Store interface {
@@ -33,6 +34,14 @@ type Store interface {
 	// SaveHOException crea o reemplaza el cambio puntual de esa persona en esa fecha.
 	SaveHOException(ctx context.Context, e model.HOException) (model.HOException, error)
 	DeleteHOException(ctx context.Context, id string) error
+
+	ListUsers(ctx context.Context) ([]model.User, error)
+	// GetUser busca por username (sin distinguir mayúsculas). ErrNotFound si no existe.
+	GetUser(ctx context.Context, username string) (model.User, error)
+	// CreateUser falla con ErrExists si el username ya está tomado.
+	CreateUser(ctx context.Context, u model.User) error
+	UpdateUser(ctx context.Context, u model.User) error
+	DeleteUser(ctx context.Context, username string) error
 
 	Close() error
 }

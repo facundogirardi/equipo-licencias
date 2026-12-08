@@ -1,19 +1,24 @@
 import { useEffect, useState } from "react";
+import { api, AUTH_LOST } from "./api";
 import { useAppData } from "./data";
-import { AdminButton } from "./components/AdminButton";
+import { ChangePasswordForm, LoginPage } from "./components/Auth";
+import { UserMenu } from "./components/UserMenu";
 import { CalendarPage } from "./pages/Calendar";
 import { LeavesPage } from "./pages/Leaves";
 import { HomeOfficePage } from "./pages/HomeOffice";
 import { HolidaysPage } from "./pages/Holidays";
 import { TeamPage } from "./pages/Team";
+import { UsersPage } from "./pages/Users";
+import type { User } from "./types";
 
-// adminOnly: la pestaña solo aparece para el administrador
+// adminOnly: la pestaña solo aparece para los administradores
 const TABS = [
   { id: "calendario", label: "Calendario", adminOnly: false },
   { id: "licencias", label: "Licencias", adminOnly: false },
   { id: "homeoffice", label: "Home Office", adminOnly: true },
   { id: "feriados", label: "Feriados", adminOnly: true },
   { id: "equipo", label: "Equipo", adminOnly: false },
+  { id: "usuarios", label: "Usuarios", adminOnly: true },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -23,8 +28,43 @@ const tabFromHash = (): TabId => {
   return (TABS.find((t) => t.id === h)?.id ?? "calendario") as TabId;
 };
 
+/** Raíz: sin sesión muestra el ingreso; con clave temporal, el cambio obligatorio. */
 export default function App() {
-  const data = useAppData();
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+
+  useEffect(() => {
+    api
+      .me()
+      .then((r) => setUser(r.user))
+      .catch(() => setUser(null));
+    const lost = () => setUser(null);
+    window.addEventListener(AUTH_LOST, lost);
+    return () => window.removeEventListener(AUTH_LOST, lost);
+  }, []);
+
+  if (user === undefined) return <p className="muted center">Cargando…</p>;
+  if (user === null) return <LoginPage onLogin={setUser} />;
+  if (user.mustChange) {
+    return (
+      <div className="auth-page">
+        <ChangePasswordForm
+          forced
+          onDone={setUser}
+          onCancel={() => {
+            api.logout().catch(() => {});
+            setUser(null);
+          }}
+        />
+      </div>
+    );
+  }
+  // key: al cambiar de usuario se vuelven a cargar los datos desde cero
+  return <Main key={user.username} user={user} onUser={setUser} onLogout={() => setUser(null)} />;
+}
+
+function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => void; onLogout: () => void }) {
+  const isAdmin = user.role === "admin";
+  const data = useAppData(isAdmin);
   const [hashTab, setHashTab] = useState<TabId>(tabFromHash);
 
   useEffect(() => {
@@ -33,8 +73,8 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const visibleTabs = TABS.filter((t) => !t.adminOnly || data.isAdmin);
-  // si no es admin y entra a una pestaña restringida (por link o al cerrar sesión), va al calendario
+  const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin);
+  // si no es admin y entra a una pestaña restringida por link, va al calendario
   const tab: TabId = visibleTabs.some((t) => t.id === hashTab) ? hashTab : "calendario";
 
   return (
@@ -51,12 +91,14 @@ export default function App() {
           ))}
         </nav>
         <div className="spacer" />
-        <AdminButton data={data} />
+        <UserMenu user={user} onUser={onUser} onLogout={onLogout} />
       </header>
 
       <main className="content">
         {data.error && <div className="alert">⚠ {data.error}</div>}
-        {data.loading ? (
+        {tab === "usuarios" ? (
+          <UsersPage me={user} />
+        ) : data.loading ? (
           <p className="muted">Cargando…</p>
         ) : (
           <>

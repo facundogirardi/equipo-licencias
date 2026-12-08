@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
-import { ReadOnlyNotice } from "../components/AdminButton";
+import { ReadOnlyNotice } from "../components/UserMenu";
 import { DateInput } from "../components/DateInput";
 import type { AppData } from "../data";
 import { formatDate, isoWeekday, todayISO, WEEKDAY_NAMES } from "../dates";

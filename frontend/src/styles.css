@@ -345,3 +345,11 @@ td.tile-cell { padding: 0.3rem; }
 /* ---------- licencias: aviso de días no hábiles ---------- */
 .leave-warning { background: #fff8e6; border: 1px solid #f3dca6; color: #7a5200; border-radius: 6px; padding: 0.5rem 0.8rem; font-size: 0.88rem; display: flex; flex-direction: column; gap: 0.2rem; }
 .leave-warning.strong { background: #fdecea; border-color: #f5c2bd; color: var(--danger); }
+
+/* ---------- ingreso ---------- */
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.auth-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 0.9rem; }
+.auth-card h1, .auth-card h2 { margin: 0; }
+.auth-brand { font-weight: 600; color: var(--primary); }
+.auth-card .modal-actions { margin-top: 0.2rem; }
+code.secret { font-size: 1.05rem; padding: 0.1rem 0.4rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: all; }

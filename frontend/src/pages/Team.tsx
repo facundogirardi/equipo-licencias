@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import { ReadOnlyNotice } from "../components/AdminButton";
+import { ReadOnlyNotice } from "../components/UserMenu";
 import type { AppData } from "../data";
 import { WEEKDAYS } from "../dates";
 import type { Person } from "../types";
