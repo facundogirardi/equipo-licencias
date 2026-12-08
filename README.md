@@ -1,12 +1,16 @@
 # Equipo · Licencias y Home Office
 
+🌐 **Demo online:** https://equipo-licencias-771709309271.southamerica-east1.run.app
+
+> Es una versión de demostración: cargá solo datos de prueba, no información real del equipo.
+
 Web interna para el equipo:
 
-- **Licencias**: planilla para cargar, editar y borrar licencias (vacaciones, enfermedad, estudio, etc.). Calcula los días hábiles sin contar fines de semana ni feriados, tiene un resumen anual por persona y exporta a CSV (abre bien en Excel).
-- **Home Office**: días fijos de HO de cada persona (lunes a viernes) y una vista semanal de quién está en casa, en la oficina, de licencia o con feriado.
+- **Licencias**: planilla para cargar licencias (vacaciones, enfermedad, estudio, etc.). Calcula los días hábiles sin contar fines de semana ni feriados, avisa si la licencia empieza o termina en un día no hábil, tiene un resumen anual por persona y exporta a CSV (abre bien en Excel).
+- **Home Office**: días fijos de HO de cada persona, cambios puntuales por fecha, detalle semanal y alertas cuando alguien tiene HO en un feriado o va menos de 2 días presenciales por semana.
 - **Feriados**: feriados nacionales de Argentina, más feriados o días no laborables extra que cargue el equipo (por ejemplo, el Día del Bancario, el 6/11).
 - **Equipo**: agregar, editar y quitar personas.
-- **Permisos**: todos ven todo y pueden cargar licencias. **Equipo, Home Office y Feriados** solo los modifica el administrador: se entra con el botón 🔒 Admin, arriba a la derecha.
+- **Permisos**: cualquiera puede ver el calendario, el equipo y cargar licencias. Editar o borrar licencias, exportar el CSV, modificar el equipo y ver las pestañas **Home Office** y **Feriados** es solo para el administrador: se entra con el botón 🔒 Admin, arriba a la derecha.
 - **Calendario**: vista mensual con todo junto.
 
 | Capa | Tecnología |
