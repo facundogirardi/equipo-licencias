@@ -23,6 +23,11 @@ Web interna para el equipo:
 
 Los feriados nacionales salen de la API pública de [ArgentinaDatos](https://argentinadatos.com/), que incluye los traslados y los días puente. Se guardan en caché 24 h. Si la API no responde, el backend calcula una lista aproximada (feriados fijos, Carnaval, Semana Santa y la regla de traslados de la Ley 27.399, sin puentes).
 
+## Objetivo
+
+- Reemplazar la planilla compartida del equipo por una web que **calcula sola los días hábiles**, cruza licencias con feriados y controla el home office.
+- Corre en Cloud Run con Firestore, dentro de la capa gratuita de GCP.
+
 ## Estructura
 
 ```
@@ -154,3 +159,23 @@ Volvé a correr el mismo `gcloud run deploy ... --source .`.
 gsutil mb -l $REGION gs://$PROJECT_ID-backups
 gcloud firestore export gs://$PROJECT_ID-backups/$(date +%F)
 ```
+
+## Flujo de trabajo con Git
+
+- `main` es la rama estable: siempre compila y pasa los tests.
+- Cada cambio se hace en una rama corta que sale de `main`, con un prefijo según el tipo: `feat/`, `fix/`, `docs/` o `chore/`.
+- Los commits son chicos y describen qué cambia y por qué (por ejemplo, `fix: redondeo de importes negativos`).
+- Se abre un Pull Request contra `main`. GitHub Actions corre `gofmt`, `go vet`, los tests del backend con `-race` y el build del frontend. Se mergea solo con el CI en verde.
+
+```bash
+git switch main && git pull
+git switch -c feat/mi-cambio
+# cambios + tests; antes de subir, lo mismo que corre el CI:
+cd backend && gofmt -l . && go vet ./... && go test -race ./... && cd ..
+cd frontend && npm ci && npm run build && cd ..
+git add -A && git commit -m "feat: descripción del cambio"
+git push -u origin feat/mi-cambio
+gh pr create --fill
+```
+
+El despliegue es manual, con los comandos de la sección **Deploy en GCP**.
