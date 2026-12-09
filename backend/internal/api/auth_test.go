@@ -93,6 +93,12 @@ func TestEverythingRequiresLogin(t *testing.T) {
 		anon.want("GET", p, "", http.StatusUnauthorized)
 	}
 	anon.want("POST", "/api/leaves", `{}`, http.StatusUnauthorized)
+	// variantes de URL que a veces saltean controles por prefijo
+	for _, p := range []string{"/api/people/", "/api//people", "/x/../api/people", "/api/users/admin", "/api/ruta-que-no-existe"} {
+		if rec := anon.req("GET", p, ""); rec.Code != http.StatusUnauthorized && rec.Code != http.StatusMovedPermanently && rec.Code != http.StatusTemporaryRedirect && rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s sin sesión = %d %s", p, rec.Code, rec.Body.String())
+		}
+	}
 	if body := anon.want("GET", "/api/me", "", http.StatusOK).Body.String(); !strings.Contains(body, `"user":null`) {
 		t.Fatalf("/api/me sin sesión = %s", body)
 	}
