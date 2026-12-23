@@ -1,4 +1,4 @@
-import type { Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, User, UserInput } from "./types";
+import type { DayKind, Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, Settings, User, UserInput } from "./types";
 
 /** Se dispara cuando el servidor responde 401: la sesión venció o la cerraron. */
 export const AUTH_LOST = "auth-lost";
@@ -57,9 +57,12 @@ export const api = {
   deleteLeave: (id: string) => request<void>("DELETE", `/api/leaves/${id}`),
 
   listHolidays: (year: number) => request<Holiday[]>("GET", `/api/holidays?year=${year}`),
-  createExtraHoliday: (date: string, name: string) =>
-    request<Holiday>("POST", "/api/holidays/extra", { date, name }),
+  createExtraHoliday: (date: string, name: string, kind: DayKind = "feriado") =>
+    request<Holiday>("POST", "/api/holidays/extra", { date, name, kind }),
   deleteExtraHoliday: (id: string) => request<void>("DELETE", `/api/holidays/extra/${id}`),
+
+  getSettings: () => request<Settings>("GET", "/api/settings"),
+  saveSettings: (s: Settings) => request<Settings>("PUT", "/api/settings", s),
 
   listHOExceptions: () => request<HOException[]>("GET", "/api/ho-exceptions"),
   saveHOException: (e: Omit<HOException, "id">) => request<HOException>("PUT", "/api/ho-exceptions", e),

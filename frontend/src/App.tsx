@@ -13,12 +13,12 @@ import type { User } from "./types";
 
 // adminOnly: la pestaña solo aparece para los administradores
 const TABS = [
-  { id: "calendario", label: "Calendario", adminOnly: false },
-  { id: "licencias", label: "Licencias", adminOnly: false },
-  { id: "homeoffice", label: "Home Office", adminOnly: true },
-  { id: "feriados", label: "Feriados", adminOnly: true },
-  { id: "equipo", label: "Equipo", adminOnly: false },
-  { id: "usuarios", label: "Usuarios", adminOnly: true },
+  { id: "calendario", label: "Calendario", icon: "📅", adminOnly: false },
+  { id: "licencias", label: "Licencias", icon: "🌴", adminOnly: false },
+  { id: "homeoffice", label: "Home Office", icon: "🏠", adminOnly: true },
+  { id: "feriados", label: "Feriados", icon: "🎉", adminOnly: true },
+  { id: "equipo", label: "Equipo", icon: "👥", adminOnly: false },
+  { id: "usuarios", label: "Usuarios", icon: "🔐", adminOnly: true },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -81,12 +81,18 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">◆</span> Equipo · Licencias y Home Office
+          <span className="brand-mark">◆</span>
+          <span className="brand-text">
+            Equipo <span className="brand-sub">Licencias y Home Office</span>
+          </span>
         </div>
-        <nav className="tabs">
+        <nav className="tabs" aria-label="Secciones">
           {visibleTabs.map((t) => (
-            <a key={t.id} href={`#${t.id}`} className={tab === t.id ? "tab active" : "tab"}>
-              {t.label}
+            <a key={t.id} href={`#${t.id}`} className={tab === t.id ? "tab active" : "tab"} aria-current={tab === t.id ? "page" : undefined}>
+              <span className="tab-icon" aria-hidden="true">
+                {t.icon}
+              </span>
+              <span className="tab-label">{t.label}</span>
             </a>
           ))}
         </nav>

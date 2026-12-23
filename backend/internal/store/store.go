@@ -35,6 +35,10 @@ type Store interface {
 	SaveHOException(ctx context.Context, e model.HOException) (model.HOException, error)
 	DeleteHOException(ctx context.Context, id string) error
 
+	// GetSettings devuelve los ajustes generales, con los valores por defecto si nunca se guardaron.
+	GetSettings(ctx context.Context) (model.Settings, error)
+	SaveSettings(ctx context.Context, s model.Settings) error
+
 	ListUsers(ctx context.Context) ([]model.User, error)
 	// GetUser busca por username (sin distinguir mayúsculas). ErrNotFound si no existe.
 	GetUser(ctx context.Context, username string) (model.User, error)

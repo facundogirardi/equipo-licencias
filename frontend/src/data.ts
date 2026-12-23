@@ -1,25 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { addDays, isoWeekday, isWeekend } from "./dates";
-import type { Holiday, HOException, Leave, Person } from "./types";
+import { WORK_MODES, type Holiday, type HOException, type Leave, type Person, type Settings } from "./types";
 
 /** Todo lo necesario para saber qué hace cada persona cada día. */
 export interface Schedule {
   leaves: Leave[];
+  /** feriados y días no laborables (sin los días de home office general) */
   holidaysByDate: Map<string, Holiday[]>;
+  /** días hábiles en que todo el equipo hace home office por decisión del jefe */
+  teamHODays: Map<string, Holiday>;
   /** cambios puntuales de HO, por id (personId_fecha) */
   exceptions: Map<string, HOException>;
 }
+
+export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8 };
 
 export interface AppData {
   people: Person[];
   leaves: Leave[];
   leaveTypes: string[];
-  /** feriados por fecha (de todos los años cargados) */
+  /** feriados por fecha (de todos los años cargados). No incluye los días de HO general. */
   holidaysByDate: Map<string, Holiday[]>;
+  /** días de home office general por fecha */
+  teamHODays: Map<string, Holiday>;
+  /** todo lo cargado para ese año: feriados y días de HO general */
   holidaysOfYear: (year: number) => Holiday[] | undefined;
   hoExceptions: HOException[];
   schedule: Schedule;
+  settings: Settings;
+  saveSettings: (s: Settings) => Promise<void>;
   /** pide al backend los feriados de esos años si todavía no están */
   ensureYears: (...years: number[]) => void;
   reloadPeople: () => Promise<void>;
@@ -38,6 +48,7 @@ export function useAppData(isAdmin: boolean): AppData {
   const [leaveTypes, setLeaveTypes] = useState<string[]>([]);
   const [holidays, setHolidays] = useState<Record<number, Holiday[]>>({});
   const [hoExceptions, setHOExceptions] = useState<HOException[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requested = useRef(new Set<number>());
@@ -45,7 +56,7 @@ export function useAppData(isAdmin: boolean): AppData {
   const reloadPeople = useCallback(async () => {
     const list = (await api.listPeople()) ?? [];
     // por si el backend manda null en vez de []
-    setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [] })));
+    setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [], workMode: p.workMode || "estandar" })));
   }, []);
   const reloadLeaves = useCallback(async () => setLeaves((await api.listLeaves()) ?? []), []);
   const reloadHOExceptions = useCallback(async () => setHOExceptions((await api.listHOExceptions()) ?? []), []);
@@ -53,6 +64,7 @@ export function useAppData(isAdmin: boolean): AppData {
     const list = await api.listHolidays(year);
     setHolidays((h) => ({ ...h, [year]: list ?? [] }));
   }, []);
+  const saveSettings = useCallback(async (s: Settings) => setSettings(await api.saveSettings(s)), []);
 
   const ensureYears = useCallback(
     (...years: number[]) => {
@@ -74,23 +86,28 @@ export function useAppData(isAdmin: boolean): AppData {
       reloadLeaves(),
       reloadHOExceptions(),
       api.leaveTypes().then((t) => setLeaveTypes(t ?? [])),
+      api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })),
     ])
       .catch((e) => setError(String(e.message ?? e)))
       .finally(() => setLoading(false));
     ensureYears(new Date().getFullYear());
   }, [reloadPeople, reloadLeaves, reloadHOExceptions, ensureYears]);
 
-  const holidaysByDate = useMemo(() => {
-    const m = new Map<string, Holiday[]>();
+  const { holidaysByDate, teamHODays } = useMemo(() => {
+    const hol = new Map<string, Holiday[]>();
+    const ho = new Map<string, Holiday>();
     for (const list of Object.values(holidays)) {
-      for (const h of list) m.set(h.date, [...(m.get(h.date) ?? []), h]);
+      for (const h of list) {
+        if (h.type === "homeoffice") ho.set(h.date, h);
+        else hol.set(h.date, [...(hol.get(h.date) ?? []), h]);
+      }
     }
-    return m;
+    return { holidaysByDate: hol, teamHODays: ho };
   }, [holidays]);
 
   const schedule = useMemo<Schedule>(
-    () => ({ leaves, holidaysByDate, exceptions: new Map(hoExceptions.map((e) => [e.id, e])) }),
-    [leaves, holidaysByDate, hoExceptions],
+    () => ({ leaves, holidaysByDate, teamHODays, exceptions: new Map(hoExceptions.map((e) => [e.id, e])) }),
+    [leaves, holidaysByDate, teamHODays, hoExceptions],
   );
 
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
@@ -100,9 +117,12 @@ export function useAppData(isAdmin: boolean): AppData {
     leaves,
     leaveTypes,
     holidaysByDate,
+    teamHODays,
     holidaysOfYear: (y) => holidays[y],
     hoExceptions,
     schedule,
+    settings,
+    saveSettings,
     ensureYears,
     reloadPeople,
     reloadLeaves,
@@ -115,6 +135,23 @@ export function useAppData(isAdmin: boolean): AppData {
   };
 }
 
+// ---------------- modalidad de cada persona ----------------
+
+/** Mínimo de días presenciales por semana para la modalidad estándar. */
+export const MIN_PRESENCIAL = 2;
+
+export const workModeInfo = (p: Person) => WORK_MODES.find((m) => m.id === p.workMode) ?? WORK_MODES[0];
+
+/** Días presenciales que se le piden por semana según su modalidad. */
+export const minPresencial = (p: Person) => workModeInfo(p).minPresencial;
+
+/** Días fijos de HO efectivos: una persona 100% home hace HO todos los días. */
+export const effectiveHODays = (p: Person) => (p.workMode === "remoto" ? [1, 2, 3, 4, 5] : p.homeOfficeDays);
+
+/** Qué le tocaría a la persona ese día sin contar cambios puntuales: HO general o su patrón. */
+export const baseIsHO = (p: Person, date: string, s: Schedule) =>
+  s.teamHODays.has(date) || effectiveHODays(p).includes(isoWeekday(date));
+
 export type DayStatus = "weekend" | "holiday" | "leave" | "homeoffice" | "office";
 
 export interface DayResult {
@@ -124,26 +161,31 @@ export interface DayResult {
   exception?: HOException;
   /** lo que diría el patrón semanal, sin el cambio puntual */
   patternHO: boolean;
+  /** es un día de home office general (decisión del jefe) */
+  teamHO?: Holiday;
 }
 
 export const exceptionId = (personId: string, date: string) => `${personId}_${date}`;
 
-/** Qué hace una persona un día. Prioridad: finde > feriado > licencia > cambio puntual > patrón semanal. */
+/**
+ * Qué hace una persona un día.
+ * Prioridad: finde > feriado > licencia > cambio puntual > HO general > patrón semanal.
+ * (Un cambio puntual a "oficina" permite pedirle a alguien que venga un día de HO general.)
+ */
 export function dayStatus(date: string, person: Person, s: Schedule): DayResult {
-  const patternHO = person.homeOfficeDays.includes(isoWeekday(date));
+  const patternHO = effectiveHODays(person).includes(isoWeekday(date));
   if (isWeekend(date)) return { status: "weekend", patternHO };
   const leave = s.leaves.find((l) => l.personId === person.id && l.from <= date && date <= l.to);
   if (s.holidaysByDate.has(date)) return { status: "holiday", leave, patternHO };
   if (leave) return { status: "leave", leave, patternHO };
   const exception = s.exceptions.get(exceptionId(person.id, date));
   if (exception) return { status: exception.homeOffice ? "homeoffice" : "office", exception, patternHO };
+  const teamHO = s.teamHODays.get(date);
+  if (teamHO) return { status: "homeoffice", patternHO, teamHO };
   return { status: patternHO ? "homeoffice" : "office", patternHO };
 }
 
 // ---------------- reglas de presencialidad ----------------
-
-/** Mínimo de días presenciales por semana. */
-export const MIN_PRESENCIAL = 2;
 
 export type WeekAlert =
   | {
@@ -166,10 +208,11 @@ export interface WeekCheck {
 
 /**
  * Revisa la semana de una persona (monday = lunes de esa semana).
- * - Mínimo presencial: MIN_PRESENCIAL días en la oficina. Si entre feriados y licencias le quedan
- *   menos días hábiles que eso, se le piden todos los que le queden.
+ * - Mínimo presencial según su modalidad (estándar 2, un día 1, 100% home 0). Si entre feriados,
+ *   licencias y días de HO general le quedan menos días posibles en la oficina, se le piden los que le queden.
  * - HO en feriado: si un día fijo de HO cae feriado (y ese día no tenía licencia), se avisa para
  *   moverlo a otro día de la semana, salvo que ya se haya cargado un cambio puntual que lo compense.
+ *   No aplica a quien hace 100% home.
  */
 export function checkWeek(person: Person, monday: string, s: Schedule): WeekCheck {
   const days = [0, 1, 2, 3, 4].map((i) => {
@@ -178,17 +221,21 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
   });
   const working = days.filter((d) => d.r.status === "office" || d.r.status === "homeoffice");
   const presencial = working.filter((d) => d.r.status === "office").length;
-  const required = Math.min(MIN_PRESENCIAL, working.length);
+  // los días de HO general no se pueden exigir presenciales
+  const possibleOffice = working.filter((d) => !d.r.teamHO).length;
+  const required = Math.min(minPresencial(person), possibleOffice);
   const alerts: WeekAlert[] = [];
 
-  // HO fijo que cae feriado (si la persona tenía licencia ese día, no se cuenta)
-  const lost = days.filter((d) => d.r.status === "holiday" && d.r.patternHO && !d.r.leave);
-  // HO extra ya cargado como cambio puntual en días que no son de HO fijo
-  const extra = days.filter((d) => d.r.status === "homeoffice" && d.r.exception && !d.r.patternHO).length;
-  const pending = lost.slice(extra);
-  if (pending.length > 0) {
-    const options = presencial - 1 >= required ? working.filter((d) => d.r.status === "office").map((d) => d.date) : [];
-    alerts.push({ kind: "ho-feriado", person, dates: pending.map((d) => d.date), options });
+  if (person.workMode !== "remoto") {
+    // HO fijo que cae feriado (si la persona tenía licencia ese día, no se cuenta)
+    const lost = days.filter((d) => d.r.status === "holiday" && d.r.patternHO && !d.r.leave);
+    // HO extra ya cargado como cambio puntual en días que no son de HO fijo
+    const extra = days.filter((d) => d.r.status === "homeoffice" && d.r.exception && !d.r.patternHO).length;
+    const pending = lost.slice(extra);
+    if (pending.length > 0) {
+      const options = presencial - 1 >= required ? working.filter((d) => d.r.status === "office").map((d) => d.date) : [];
+      alerts.push({ kind: "ho-feriado", person, dates: pending.map((d) => d.date), options });
+    }
   }
 
   if (presencial < required) {
@@ -197,7 +244,7 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
       person,
       presencial,
       required,
-      hoDays: working.filter((d) => d.r.status === "homeoffice").map((d) => d.date),
+      hoDays: working.filter((d) => d.r.status === "homeoffice" && !d.r.teamHO).map((d) => d.date),
     });
   }
   return { person, days, presencial, required, alerts };

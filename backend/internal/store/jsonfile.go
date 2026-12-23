@@ -25,6 +25,7 @@ type jsonData struct {
 	ExtraHolidays []model.ExtraHoliday `json:"extraHolidays"`
 	HOExceptions  []model.HOException  `json:"hoExceptions"`
 	Users         []model.User         `json:"users"`
+	Settings      model.Settings       `json:"settings"`
 }
 
 func NewJSONStore(path string) (*JSONStore, error) {
@@ -212,5 +213,22 @@ func (s *JSONStore) DeleteHOException(_ context.Context, id string) error {
 	if len(s.data.HOExceptions) == n {
 		return ErrNotFound
 	}
+	return s.save()
+}
+
+// ---- ajustes ----
+
+func (s *JSONStore) GetSettings(_ context.Context) (model.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.data.Settings
+	out.Normalize()
+	return out, nil
+}
+
+func (s *JSONStore) SaveSettings(_ context.Context, st model.Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Settings = st
 	return s.save()
 }

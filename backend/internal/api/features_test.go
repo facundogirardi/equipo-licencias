@@ -1,0 +1,68 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestSettingsAlertWeeks(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"alertWeeks":8`) {
+		t.Fatalf("ajustes por defecto = %s", body)
+	}
+	a.want("PUT", "/api/settings", `{"alertWeeks":0}`, http.StatusBadRequest)
+	a.want("PUT", "/api/settings", `{"alertWeeks":53}`, http.StatusBadRequest)
+	a.want("PUT", "/api/settings", `{"alertWeeks":3}`, http.StatusOK)
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"alertWeeks":3`) {
+		t.Fatalf("ajustes guardados = %s", body)
+	}
+
+	// un miembro los ve pero no los cambia
+	a.want("POST", "/api/users", `{"username":"juan","name":"Juan","role":"member","password":"Clave-de-juan-1"}`, http.StatusCreated)
+	m := &client{t: t, h: h}
+	m.login("juan", "Clave-de-juan-1")
+	m.want("POST", "/api/auth/password", `{"current":"Clave-de-juan-1","new":"Juan-definitiva-9"}`, http.StatusOK)
+	m.want("GET", "/api/settings", "", http.StatusOK)
+	m.want("PUT", "/api/settings", `{"alertWeeks":4}`, http.StatusForbidden)
+}
+
+func TestHomeOfficeDayIsNotAHoliday(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	a.want("POST", "/api/holidays/extra", `{"date":"2031-03-08","name":"HO general","kind":"homeoffice"}`, http.StatusBadRequest) // sábado
+	a.want("POST", "/api/holidays/extra", `{"date":"2031-03-10","name":"x","kind":"otro"}`, http.StatusBadRequest)
+	a.want("POST", "/api/holidays/extra", `{"date":"2031-03-10","name":"HO general","kind":"homeoffice"}`, http.StatusCreated)
+	a.want("POST", "/api/holidays/extra", `{"date":"2031-03-11","name":"Día del equipo"}`, http.StatusCreated)
+
+	var list []struct{ Date, Type string }
+	_ = json.Unmarshal(a.want("GET", "/api/holidays?year=2031", "", http.StatusOK).Body.Bytes(), &list)
+	got := map[string]string{}
+	for _, x := range list {
+		got[x.Date] = x.Type
+	}
+	if got["2031-03-10"] != "homeoffice" || got["2031-03-11"] != "extra" {
+		t.Fatalf("tipos = %v", got)
+	}
+}
+
+func TestPersonWorkMode(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	a.want("POST", "/api/people", `{"name":"Ana","email":"","homeOfficeDays":[],"workMode":"marte"}`, http.StatusBadRequest)
+	rec := a.want("POST", "/api/people", `{"name":"Ana","email":"","homeOfficeDays":[]}`, http.StatusCreated)
+	var p struct{ ID, WorkMode string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+	if p.WorkMode != "estandar" {
+		t.Fatalf("modalidad por defecto = %q", p.WorkMode)
+	}
+	a.want("PUT", "/api/people/"+p.ID, `{"name":"Ana","email":"","homeOfficeDays":[1],"workMode":"remoto"}`, http.StatusOK)
+	if body := a.want("GET", "/api/people", "", http.StatusOK).Body.String(); !strings.Contains(body, `"workMode":"remoto"`) {
+		t.Fatalf("personas = %s", body)
+	}
+}
