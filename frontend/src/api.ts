@@ -1,4 +1,4 @@
-import type { DayKind, Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, Settings, User, UserInput } from "./types";
+import type { AlertAck, DayKind, Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, Settings, User, UserInput } from "./types";
 
 /** Se dispara cuando el servidor responde 401: la sesión venció o la cerraron. */
 export const AUTH_LOST = "auth-lost";
@@ -63,6 +63,10 @@ export const api = {
 
   getSettings: () => request<Settings>("GET", "/api/settings"),
   saveSettings: (s: Settings) => request<Settings>("PUT", "/api/settings", s),
+
+  listAlertAcks: () => request<AlertAck[]>("GET", "/api/alert-acks"),
+  saveAlertAck: (a: Omit<AlertAck, "id">) => request<AlertAck>("PUT", "/api/alert-acks", a),
+  deleteAlertAck: (id: string) => request<void>("DELETE", `/api/alert-acks/${encodeURIComponent(id)}`),
 
   listHOExceptions: () => request<HOException[]>("GET", "/api/ho-exceptions"),
   saveHOException: (e: Omit<HOException, "id">) => request<HOException>("PUT", "/api/ho-exceptions", e),

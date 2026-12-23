@@ -26,6 +26,7 @@ type jsonData struct {
 	HOExceptions  []model.HOException  `json:"hoExceptions"`
 	Users         []model.User         `json:"users"`
 	Settings      model.Settings       `json:"settings"`
+	AlertAcks     []model.AlertAck     `json:"alertAcks"`
 }
 
 func NewJSONStore(path string) (*JSONStore, error) {
@@ -230,5 +231,38 @@ func (s *JSONStore) SaveSettings(_ context.Context, st model.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.data.Settings = st
+	return s.save()
+}
+
+// ---- alertas aceptadas ----
+
+func (s *JSONStore) ListAlertAcks(_ context.Context) ([]model.AlertAck, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]model.AlertAck{}, s.data.AlertAcks...), nil
+}
+
+func (s *JSONStore) SaveAlertAck(_ context.Context, a model.AlertAck) (model.AlertAck, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a.ID = model.AlertAckID(a.Kind, a.PersonID, a.Date)
+	for i := range s.data.AlertAcks {
+		if s.data.AlertAcks[i].ID == a.ID {
+			s.data.AlertAcks[i] = a
+			return a, s.save()
+		}
+	}
+	s.data.AlertAcks = append(s.data.AlertAcks, a)
+	return a, s.save()
+}
+
+func (s *JSONStore) DeleteAlertAck(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.data.AlertAcks)
+	s.data.AlertAcks = slices.DeleteFunc(s.data.AlertAcks, func(a model.AlertAck) bool { return a.ID == id })
+	if len(s.data.AlertAcks) == n {
+		return ErrNotFound
+	}
 	return s.save()
 }

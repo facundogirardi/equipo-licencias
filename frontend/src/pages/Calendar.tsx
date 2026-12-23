@@ -71,7 +71,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   const peopleOnLeaveInMonth = new Set(
     leaves
       .filter((l) => l.from.slice(0, 7) <= monthPrefix && l.to.slice(0, 7) >= monthPrefix)
-      .filter((l) => !personFilter || l.personId === personFilter)
+      .filter((l) => (personFilter ? l.personId === personFilter : people.some((p) => p.id === l.personId)))
       .map((l) => l.personId),
   ).size;
 

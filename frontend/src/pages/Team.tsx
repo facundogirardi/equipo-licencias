@@ -6,7 +6,10 @@ import { WEEKDAYS } from "../dates";
 import type { Person } from "../types";
 
 export function TeamPage({ data }: { data: AppData }) {
-  const { people, leaves, reloadPeople, reloadLeaves, isAdmin } = data;
+  const { allPeople, leaves, reloadPeople, reloadLeaves, isAdmin } = data;
+  // activas primero, después las desactivadas
+  const people = [...allPeople].sort((a, b) => Number(a.inactive) - Number(b.inactive));
+  const inactiveCount = allPeople.filter((p) => p.inactive).length;
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -30,9 +33,25 @@ export function TeamPage({ data }: { data: AppData }) {
   async function saveEdit(p: Person) {
     if (!editing) return;
     try {
-      await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode });
+      await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode, inactive: p.inactive });
       await reloadPeople();
       setEditing(null);
+    } catch (err) {
+      alert((err as Error).message);
+    }
+  }
+
+  async function setActive(p: Person, active: boolean) {
+    if (
+      !active &&
+      !confirm(
+        `¿Desactivar a ${p.name}?\nDeja de aparecer en el calendario, home office y alertas. Sus licencias quedan guardadas y se puede reactivar cuando quieras.`,
+      )
+    )
+      return;
+    try {
+      await api.updatePerson(p.id, { name: p.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode, inactive: !active });
+      await reloadPeople();
     } catch (err) {
       alert((err as Error).message);
     }
@@ -55,7 +74,10 @@ export function TeamPage({ data }: { data: AppData }) {
       <div className="page-head">
         <div>
           <h1>Equipo</h1>
-          <p className="muted">Las personas del equipo. Los días de home office y la modalidad se configuran en Home Office.</p>
+          <p className="muted">
+            Las personas del equipo. Los días de home office y la modalidad se configuran en Home Office.
+            {inactiveCount > 0 && ` ${inactiveCount} desactivada${inactiveCount === 1 ? "" : "s"}.`}
+          </p>
         </div>
       </div>
 
@@ -116,8 +138,10 @@ export function TeamPage({ data }: { data: AppData }) {
                   </td>
                 </tr>
               ) : (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
+                <tr key={p.id} className={p.inactive ? "inactive-row" : undefined}>
+                  <td>
+                    {p.name} {p.inactive && <span className="pill pill-inactive">Desactivada</span>}
+                  </td>
                   <td>
                     {p.workMode === "remoto" ? (
                       <span className="pill pill-mode-remoto">100% home office</span>
@@ -138,6 +162,15 @@ export function TeamPage({ data }: { data: AppData }) {
                       <button className="link" onClick={() => setEditing({ id: p.id, name: p.name })}>
                         Editar
                       </button>
+                      {p.inactive ? (
+                        <button className="link" onClick={() => setActive(p, true)}>
+                          Reactivar
+                        </button>
+                      ) : (
+                        <button className="link warn" onClick={() => setActive(p, false)}>
+                          Desactivar
+                        </button>
+                      )}
                       <button className="link danger" onClick={() => remove(p)}>
                         Quitar
                       </button>

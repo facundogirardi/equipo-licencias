@@ -5,6 +5,8 @@ export interface Person {
   /** 1 = lunes ... 5 = viernes */
   homeOfficeDays: number[];
   workMode: WorkMode;
+  /** desactivada: no aparece en calendario, home office ni alertas (sus licencias quedan) */
+  inactive: boolean;
   createdAt: string;
 }
 
@@ -37,13 +39,26 @@ export interface Holiday {
 }
 
 export type LeaveInput = Omit<Leave, "id" | "createdAt">;
-export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays" | "workMode">;
+export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays" | "workMode"> & { inactive?: boolean };
 
 export type DayKind = "feriado" | "homeoffice";
 
 export interface Settings {
   /** cuántas semanas hacia adelante se revisan las alertas de home office */
   alertWeeks: number;
+  /** máximo de personas presenciales por día antes de avisar; 0 = sin límite */
+  maxOffice: number;
+}
+
+export type AlertKind = "ho-feriado" | "pocos-presenciales" | "oficina-llena";
+
+/** Alerta aceptada ("permitir"). date = lunes de la semana, o el día en "oficina-llena". */
+export interface AlertAck {
+  id: string;
+  kind: AlertKind;
+  personId: string;
+  date: string;
+  note: string;
 }
 
 /** Cambio puntual de home office para una fecha (pisa el patrón semanal). id = personId_fecha */

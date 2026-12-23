@@ -66,3 +66,61 @@ func TestPersonWorkMode(t *testing.T) {
 		t.Fatalf("personas = %s", body)
 	}
 }
+
+func TestSettingsMaxOffice(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"maxOffice":6`) {
+		t.Fatalf("máximo por defecto = %s", body)
+	}
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":-1}`, http.StatusBadRequest)
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":0}`, http.StatusOK) // sin límite
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"maxOffice":0`) {
+		t.Fatalf("sin límite = %s", body)
+	}
+	// sin maxOffice: va el valor por defecto
+	a.want("PUT", "/api/settings", `{"alertWeeks":8}`, http.StatusOK)
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"maxOffice":6`) {
+		t.Fatalf("ajustes = %s", body)
+	}
+}
+
+func TestPersonInactiveKeptWhenOmitted(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	rec := a.want("POST", "/api/people", `{"name":"Ana","email":"","homeOfficeDays":[]}`, http.StatusCreated)
+	var p struct{ ID string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+	a.want("PUT", "/api/people/"+p.ID, `{"name":"Ana","email":"","homeOfficeDays":[],"workMode":"estandar","inactive":true}`, http.StatusOK)
+	// una edición que no manda "inactive" no la reactiva
+	a.want("PUT", "/api/people/"+p.ID, `{"name":"Ana María","email":"","homeOfficeDays":[2],"workMode":"estandar"}`, http.StatusOK)
+	if body := a.want("GET", "/api/people", "", http.StatusOK).Body.String(); !strings.Contains(body, `"inactive":true`) {
+		t.Fatalf("personas = %s", body)
+	}
+}
+
+func TestAlertAcks(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	rec := a.want("POST", "/api/people", `{"name":"Ana","email":"","homeOfficeDays":[]}`, http.StatusCreated)
+	var p struct{ ID string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+
+	a.want("PUT", "/api/alert-acks", `{"kind":"otra","personId":"`+p.ID+`","date":"2026-12-21"}`, http.StatusBadRequest)
+	a.want("PUT", "/api/alert-acks", `{"kind":"pocos-presenciales","personId":"`+p.ID+`","date":"2026-12-22"}`, http.StatusBadRequest) // no es lunes
+	a.want("PUT", "/api/alert-acks", `{"kind":"pocos-presenciales","personId":"nadie","date":"2026-12-21"}`, http.StatusBadRequest)
+	a.want("PUT", "/api/alert-acks", `{"kind":"oficina-llena","personId":"`+p.ID+`","date":"2026-12-22"}`, http.StatusBadRequest)
+	a.want("PUT", "/api/alert-acks", `{"kind":"pocos-presenciales","personId":"`+p.ID+`","date":"2026-12-21","note":"ok"}`, http.StatusOK)
+	a.want("PUT", "/api/alert-acks", `{"kind":"oficina-llena","personId":"","date":"2026-12-22"}`, http.StatusOK)
+
+	var list []struct{ ID string }
+	_ = json.Unmarshal(a.want("GET", "/api/alert-acks", "", http.StatusOK).Body.Bytes(), &list)
+	if len(list) != 2 {
+		t.Fatalf("aceptadas = %v", list)
+	}
+	a.want("DELETE", "/api/alert-acks/oficina-llena__2026-12-22", "", http.StatusNoContent)
+	a.want("DELETE", "/api/alert-acks/oficina-llena__2026-12-22", "", http.StatusNotFound)
+}

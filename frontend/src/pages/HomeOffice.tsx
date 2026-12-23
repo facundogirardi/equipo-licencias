@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import {
+  ackId,
   baseIsHO,
+  checkOfficeFull,
   checkWeek,
   effectiveHODays,
   exceptionId,
@@ -9,22 +11,44 @@ import {
   workModeInfo,
   type AppData,
   type DayResult,
+  type OfficeFullAlert,
   type WeekAlert,
 } from "../data";
 import { addDays, formatDate, isoWeekday, mondayOf, MONTHS, todayISO, WEEKDAY_NAMES, WEEKDAYS } from "../dates";
-import { initials, leaveIcon, personColor } from "../people";
+import { firstName, initials, leaveIcon, personColor } from "../people";
 import { WORK_MODES, type Person, type WorkMode } from "../types";
 
 /** Opciones del selector de semanas de alerta. */
 const ALERT_WEEK_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 52];
+/** Opciones del máximo de personas presenciales por día (0 = sin límite). */
+const MAX_OFFICE_OPTIONS = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
+
+type AnyAlert = WeekAlert | OfficeFullAlert;
+/** Fecha con la que se guarda la aceptación: el lunes (alertas por persona) o el día (oficina llena). */
+const alertDate = (a: AnyAlert) => (a.kind === "oficina-llena" ? a.date : a.monday);
+const alertPersonId = (a: AnyAlert) => (a.kind === "oficina-llena" ? "" : a.person.id);
+const alertKey = (a: AnyAlert) => ackId(a.kind, alertPersonId(a), alertDate(a));
 
 const shortDay = (d: string) => `${WEEKDAY_NAMES[isoWeekday(d)].slice(0, 3)} ${d.slice(8)}/${d.slice(5, 7)}`;
 const longDay = (d: string) => `${WEEKDAY_NAMES[isoWeekday(d)].toLowerCase()} ${formatDate(d)}`;
 
 export function HomeOfficePage({ data }: { data: AppData }) {
-  const { people, holidaysByDate, teamHODays, hoExceptions, schedule, settings, saveSettings, ensureYears, reloadPeople, reloadHOExceptions, isAdmin, personName } =
-    data;
-  const alertWeeks = settings.alertWeeks;
+  const {
+    people,
+    holidaysByDate,
+    teamHODays,
+    hoExceptions,
+    schedule,
+    settings,
+    saveSettings,
+    ensureYears,
+    reloadPeople,
+    reloadHOExceptions,
+    reloadAlertAcks,
+    isAdmin,
+    personName,
+  } = data;
+  const { alertWeeks, maxOffice } = settings;
   const today = todayISO();
   const thisMonday = mondayOf(today);
   const [weekStart, setWeekStart] = useState(thisMonday);
@@ -43,14 +67,24 @@ export function HomeOfficePage({ data }: { data: AppData }) {
 
   const weekChecks = useMemo(() => people.map((p) => checkWeek(p, weekStart, schedule)), [people, weekStart, schedule]);
 
-  const upcomingAlerts = useMemo(() => {
-    const out: { monday: string; alert: WeekAlert }[] = [];
+  // alertas de las próximas semanas: por persona y, por día, el cupo de la oficina
+  const { upcomingAlerts, acceptedAlerts } = useMemo(() => {
+    const up: AnyAlert[] = [];
+    const acc: AnyAlert[] = [];
     for (let w = 0; w < alertWeeks; w++) {
       const monday = addDays(thisMonday, w * 7);
-      for (const p of people) for (const alert of checkWeek(p, monday, schedule).alerts) out.push({ monday, alert });
+      for (const p of people) {
+        const c = checkWeek(p, monday, schedule);
+        up.push(...c.alerts);
+        acc.push(...c.accepted);
+      }
+      for (let i = 0; i < 5; i++) {
+        const r = checkOfficeFull(addDays(monday, i), people, schedule, maxOffice);
+        if (r.alert) (r.accepted ? acc : up).push(r.alert);
+      }
     }
-    return out;
-  }, [people, thisMonday, schedule, alertWeeks]);
+    return { upcomingAlerts: up, acceptedAlerts: acc };
+  }, [people, thisMonday, schedule, alertWeeks, maxOffice]);
 
   async function run(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
@@ -102,7 +136,37 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const togglePattern = (p: Person, day: number) =>
     savePerson(p, { homeOfficeDays: p.homeOfficeDays.includes(day) ? p.homeOfficeDays.filter((d) => d !== day) : [...p.homeOfficeDays, day] });
 
-  const changeAlertWeeks = (n: number) => run("settings", () => saveSettings({ ...settings, alertWeeks: n }));
+  const changeSettings = (changes: Partial<typeof settings>) => run("settings", () => saveSettings({ ...settings, ...changes }));
+
+  /** Acepta la alerta ("permitir"): deja de mostrarse hasta que se deshaga. */
+  const acceptAlert = (a: AnyAlert, note: string) =>
+    run(`ack_${alertKey(a)}`, async () => {
+      await api.saveAlertAck({ kind: a.kind, personId: alertPersonId(a), date: alertDate(a), note });
+      await reloadAlertAcks();
+    });
+  const undoAlert = (a: AnyAlert) =>
+    run(`ack_${alertKey(a)}`, async () => {
+      await api.deleteAlertAck(alertKey(a));
+      await reloadAlertAcks();
+    });
+
+  /** Pasa a una persona a home office ese día; si la deja por debajo de su mínimo, pide confirmación. */
+  function giveHO(p: Person, date: string, note: string) {
+    const c = checkWeek(p, mondayOf(date), schedule);
+    if (c.presencial - 1 < c.required) {
+      const ok = confirm(`${p.name} quedaría con ${c.presencial - 1} día(s) presencial(es) esa semana (mínimo ${c.required}).\n¿Darle el home office igual?`);
+      if (!ok) return;
+    }
+    setDay(p, date, true, note);
+  }
+
+  /** Texto corto de una alerta, para la lista de permitidas. */
+  const alertSummary = (a: AnyAlert) =>
+    a.kind === "oficina-llena"
+      ? `🏢 ${longDay(a.date)}: ${a.office.length} personas en la oficina (máximo ${a.max})`
+      : a.kind === "ho-feriado"
+        ? `🎉 ${a.person.name} pierde el HO del ${a.dates.map(longDay).join(" y del ")}`
+        : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana del ${formatDate(a.monday)} (mínimo ${a.required})`;
 
   const upcomingExceptions = hoExceptions.filter((e) => e.date >= thisMonday);
   const specialPeople = people.filter((p) => p.workMode !== "estandar");
@@ -131,39 +195,57 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         <h2>
           Alertas {upcomingAlerts.length > 0 && <span className="badge-count">{upcomingAlerts.length}</span>}
         </h2>
-        <label className="inline-field">
-          Revisar las próximas
-          <select value={alertWeeks} disabled={!isAdmin || busy !== null} onChange={(e) => changeAlertWeeks(Number(e.target.value))}>
-            {[...new Set([...ALERT_WEEK_OPTIONS, alertWeeks])]
-              .sort((a, b) => a - b)
-              .map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? "semana" : "semanas"}
-                </option>
-              ))}
-          </select>
-        </label>
+        <div className="settings-row">
+          <label className="inline-field">
+            Revisar las próximas
+            <select value={alertWeeks} disabled={!isAdmin || busy !== null} onChange={(e) => changeSettings({ alertWeeks: Number(e.target.value) })}>
+              {[...new Set([...ALERT_WEEK_OPTIONS, alertWeeks])]
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? "semana" : "semanas"}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="inline-field">
+            Máximo en la oficina por día
+            <select value={maxOffice} disabled={!isAdmin || busy !== null} onChange={(e) => changeSettings({ maxOffice: Number(e.target.value) })}>
+              {[...new Set([...MAX_OFFICE_OPTIONS, maxOffice])]
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Sin límite" : `${n} personas`}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
       </div>
       {upcomingAlerts.length === 0 ? (
         <div className="ok-box">
-          ✅ Sin alertas en las próximas {alertWeeks} {alertWeeks === 1 ? "semana" : "semanas"}: nadie tiene home office en un feriado y todos
-          cumplen su mínimo presencial.
+          ✅ Sin alertas en las próximas {alertWeeks} {alertWeeks === 1 ? "semana" : "semanas"}: nadie tiene home office en un feriado, todos
+          cumplen su mínimo presencial{maxOffice > 0 && ` y ningún día van más de ${maxOffice} personas a la oficina`}.
         </div>
       ) : (
         <div className="alerts">
-          {upcomingAlerts.map(({ monday, alert }) => {
-            const p = alert.person;
-            const key = `${monday}-${p.id}-${alert.kind}`;
+          {upcomingAlerts.map((alert) => {
+            const key = alertKey(alert);
+            const monday = alert.kind === "oficina-llena" ? mondayOf(alert.date) : alert.monday;
             return (
               <div key={key} className={`alert-card ${alert.kind}`}>
-                <span className="avatar avatar-md" style={{ background: personColor(p.id, ids) }}>
-                  {initials(p.name)}
-                </span>
+                {alert.kind === "oficina-llena" ? (
+                  <span className="avatar avatar-md avatar-icon">🏢</span>
+                ) : (
+                  <span className="avatar avatar-md" style={{ background: personColor(alert.person.id, ids) }}>
+                    {initials(alert.person.name)}
+                  </span>
+                )}
                 <div className="alert-body">
-                  {alert.kind === "ho-feriado" ? (
+                  {alert.kind === "ho-feriado" && (
                     <>
                       <div>
-                        🎉 <strong>{p.name}</strong> tiene home office el{" "}
+                        🎉 <strong>{alert.person.name}</strong> tiene home office el{" "}
                         {alert.dates.map((d, i) => (
                           <span key={d}>
                             {i > 0 && " y el "}
@@ -172,42 +254,76 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                         ))}
                         , que es feriado.
                       </div>
-                      {alert.options.length > 0 ? (
-                        <div className="alert-actions">
-                          <span className="muted small">Mover el HO a:</span>
-                          {alert.options.map((d) => (
-                            <button
-                              key={d}
-                              className="secondary small-btn"
-                              disabled={busy !== null}
-                              onClick={() => setDay(p, d, true, `Compensa feriado ${formatDate(alert.dates[0])}`)}
-                            >
-                              {shortDay(d)}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="muted small">
-                          No se puede mover a otro día sin quedar por debajo de {minPresencial(p)} día(s) presencial(es): ese HO se pierde.
-                        </div>
+                      <div className="alert-actions">
+                        {alert.options.length > 0 && <span className="muted small">Mover el HO a:</span>}
+                        {alert.options.map(({ date: d, breaksMin }) => (
+                          <button
+                            key={d}
+                            className={`secondary small-btn${breaksMin ? " warn-btn" : ""}`}
+                            disabled={busy !== null}
+                            title={breaksMin ? `Queda por debajo de su mínimo presencial: se le da el HO igual` : undefined}
+                            onClick={() => giveHO(alert.person, d, `Compensa feriado ${formatDate(alert.dates[0])}`)}
+                          >
+                            {breaksMin && "⚠ "}
+                            {shortDay(d)}
+                          </button>
+                        ))}
+                        {alert.options.length === 0 && <span className="muted small">No le quedan días presenciales esa semana para mover el HO.</span>}
+                        {isAdmin && (
+                          <button className="small-btn accept-btn" disabled={busy !== null} onClick={() => acceptAlert(alert, "Pierde el HO del feriado")}>
+                            ✓ Aceptar que lo pierde
+                          </button>
+                        )}
+                      </div>
+                      {alert.options.some((o) => o.breaksMin) && (
+                        <div className="muted small">⚠ Moverlo lo deja por debajo de {minPresencial(alert.person)} día(s) presencial(es): sería darle el HO igual.</div>
                       )}
                     </>
-                  ) : (
+                  )}
+                  {alert.kind === "pocos-presenciales" && (
                     <>
                       <div>
-                        ⚠ <strong>{p.name}</strong> va <strong>{alert.presencial}</strong> día(s) a la oficina la semana del{" "}
-                        {formatDate(monday)} (mínimo {alert.required}).
+                        ⚠ <strong>{alert.person.name}</strong> va <strong>{alert.presencial}</strong> día(s) a la oficina la semana del{" "}
+                        {formatDate(alert.monday)} (mínimo {alert.required}).
                       </div>
-                      {alert.hoDays.length > 0 && (
-                        <div className="alert-actions">
-                          <span className="muted small">Pasar a presencial:</span>
-                          {alert.hoDays.map((d) => (
-                            <button key={d} className="secondary small-btn" disabled={busy !== null} onClick={() => setDay(p, d, false, "Mínimo presencial")}>
-                              {shortDay(d)}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <div className="alert-actions">
+                        {alert.hoDays.length > 0 && <span className="muted small">Pasar a presencial:</span>}
+                        {alert.hoDays.map((d) => (
+                          <button key={d} className="secondary small-btn" disabled={busy !== null} onClick={() => setDay(alert.person, d, false, "Mínimo presencial")}>
+                            {shortDay(d)}
+                          </button>
+                        ))}
+                        {isAdmin && (
+                          <button
+                            className="small-btn accept-btn"
+                            disabled={busy !== null}
+                            onClick={() => acceptAlert(alert, `Permitido: ${alert.presencial} día(s) presencial(es)`)}
+                          >
+                            {alert.presencial === 0 ? "✓ Permitir que no vaya esta semana" : `✓ Permitir ${alert.presencial} día${alert.presencial === 1 ? "" : "s"} esta semana`}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  {alert.kind === "oficina-llena" && (
+                    <>
+                      <div>
+                        🏢 El <strong>{longDay(alert.date)}</strong> van <strong>{alert.office.length}</strong> personas a la oficina (máximo{" "}
+                        {alert.max}).
+                      </div>
+                      <div className="alert-actions">
+                        <span className="muted small">Pasar a home:</span>
+                        {alert.office.map((p) => (
+                          <button key={p.id} className="secondary small-btn" disabled={busy !== null} onClick={() => giveHO(p, alert.date, "Oficina llena")}>
+                            {firstName(p.name)}
+                          </button>
+                        ))}
+                        {isAdmin && (
+                          <button className="small-btn accept-btn" disabled={busy !== null} onClick={() => acceptAlert(alert, "Permitido")}>
+                            ✓ Permitir ese día
+                          </button>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
@@ -218,6 +334,25 @@ export function HomeOfficePage({ data }: { data: AppData }) {
             );
           })}
         </div>
+      )}
+      {acceptedAlerts.length > 0 && (
+        <details className="accepted-box">
+          <summary>
+            ✓ {acceptedAlerts.length} alerta{acceptedAlerts.length === 1 ? "" : "s"} permitida{acceptedAlerts.length === 1 ? "" : "s"}
+          </summary>
+          <ul>
+            {acceptedAlerts.map((a) => (
+              <li key={alertKey(a)}>
+                <span>{alertSummary(a)}</span>
+                {isAdmin && (
+                  <button className="link" disabled={busy !== null} onClick={() => undoAlert(a)}>
+                    Deshacer
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {/* ---------------- detalle semanal ---------------- */}
@@ -266,7 +401,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
             </tr>
           </thead>
           <tbody>
-            {weekChecks.map(({ person: p, days, presencial, required, alerts }) => (
+            {weekChecks.map(({ person: p, days, presencial, required, alerts, accepted }) => (
               <tr key={p.id}>
                 <td>
                   <div className="person-cell">
@@ -313,9 +448,15 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                   );
                 })}
                 <td className="center">
-                  <span className={`presencial ${presencial >= required ? "ok" : "bad"}`}>
-                    {presencial}/{required} {presencial >= required ? "✓" : "⚠"}
-                  </span>
+                  {presencial < required && accepted.some((a) => a.kind === "pocos-presenciales") ? (
+                    <span className="presencial accepted" title="Permitido por el administrador">
+                      {presencial}/{required} ✓ permitido
+                    </span>
+                  ) : (
+                    <span className={`presencial ${presencial >= required ? "ok" : "bad"}`}>
+                      {presencial}/{required} {presencial >= required ? "✓" : "⚠"}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -327,8 +468,13 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                 const office = weekChecks.filter((c) => c.days[i].r.status === "office").length;
                 const ho = weekChecks.filter((c) => c.days[i].r.status === "homeoffice").length;
                 const away = weekChecks.filter((c) => c.days[i].r.status === "leave").length;
+                const full = checkOfficeFull(d.date, people, schedule, maxOffice);
                 return (
-                  <td key={d.date} className="center small">
+                  <td
+                    key={d.date}
+                    className={`center small${full.alert && !full.accepted ? " over" : ""}`}
+                    title={full.alert ? `Más de ${maxOffice} personas en la oficina${full.accepted ? " (permitido)" : ""}` : undefined}
+                  >
                     {holidaysByDate.has(d.date) ? (
                       <span className="muted">—</span>
                     ) : (
