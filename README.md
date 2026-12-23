@@ -7,11 +7,14 @@
 Web interna para el equipo:
 
 - **Licencias**: planilla para cargar licencias (vacaciones, enfermedad, estudio, etc.). Calcula los días hábiles sin contar fines de semana ni feriados, avisa si la licencia empieza o termina en un día no hábil, tiene un resumen anual por persona y exporta a CSV (abre bien en Excel).
-- **Home Office**: días fijos de HO de cada persona, cambios puntuales por fecha, detalle semanal y alertas cuando alguien tiene HO en un feriado o va menos de 2 días presenciales por semana.
+- **Home Office**: días fijos de HO de cada persona, cambios puntuales por fecha, detalle semanal y alertas cuando alguien tiene HO en un feriado o va menos días presenciales de los que le tocan. Cuántas semanas hacia adelante se revisan las alertas lo elige el administrador (de 1 a 52; por defecto 8).
+- **Modalidad por persona**: *Estándar* (mínimo 2 días presenciales), *Viene 1 día a la semana* o *100% home office*. Las alertas usan el mínimo de cada persona; a quien hace 100% home no se le avisa de feriados en días de HO.
 - **Feriados**: feriados nacionales de Argentina, más feriados o días no laborables extra que cargue el equipo (por ejemplo, el Día del Bancario, el 6/11).
+- **Home office general**: desde Feriados, el jefe marca días hábiles en que todo el equipo trabaja desde casa, sin que sean feriado. Esos días no cuentan para el mínimo presencial de la semana; si alguien tiene que ir igual, se le carga un cambio puntual.
 - **Equipo**: agregar, editar y quitar personas.
 - **Usuarios y permisos**: para entrar hace falta usuario y contraseña; sin sesión no se ve nada ni responde la API. Los **miembros** ven el calendario, las licencias y el equipo, y cargan licencias. Los **administradores** además editan y borran licencias, exportan el CSV, gestionan el equipo, el home office, los feriados y los usuarios (pestaña **Usuarios**).
-- **Calendario**: vista mensual con todo junto.
+- **Calendario**: vista mensual con todo junto. Cada día muestra licencias, feriados, home office general y una barra con la proporción oficina / home.
+- **App Android**: la misma web dentro de una app (ver [App Android](#app-android)). En el celular la navegación pasa a una barra inferior, y el diseño respeta el modo oscuro del sistema.
 
 | Capa | Tecnología |
 |---|---|
@@ -20,6 +23,7 @@ Web interna para el equipo:
 | Datos en local | archivo JSON (`backend/data/data.json`) |
 | Datos en GCP | Firestore (modo nativo) |
 | Deploy | Cloud Run, con una sola imagen: Go sirve la API y el front ya compilado |
+| Android | Kotlin, WebView que abre la web desplegada (`android/`) |
 
 Los feriados nacionales salen de la API pública de [ArgentinaDatos](https://argentinadatos.com/), que incluye los traslados y los días puente. Se guardan en caché 24 h. Si la API no responde, el backend calcula una lista aproximada (feriados fijos, Carnaval, Semana Santa y la regla de traslados de la Ley 27.399, sin puentes).
 
@@ -40,6 +44,7 @@ backend/
 frontend/
   src/pages/                  Calendario, Licencias, HomeOffice, Feriados, Equipo
   src/data.ts                 estado compartido y la lógica de "¿qué hace X tal día?"
+android/                      app Android (WebView), compilada por GitHub Actions
 Dockerfile                    build multi-etapa (Node, Go y distroless)
 ```
 
@@ -116,14 +121,17 @@ Todas las rutas, salvo las tres primeras, requieren sesión. Las que modifican d
 | GET/POST | `/api/users` | listar / crear usuario `{username, name, role, password}` (admin) |
 | PUT/DELETE | `/api/users/{username}` | editar `{name, role, disabled}` / borrar (admin) |
 | POST | `/api/users/{username}/password` | resetear con una contraseña temporal `{password}` (admin) |
-| GET/POST | `/api/people` | listar / crear persona `{name, email, homeOfficeDays:[1..5]}` |
+| GET/POST | `/api/people` | listar / crear persona `{name, email, homeOfficeDays:[1..5], workMode}` (`estandar`, `un-dia` o `remoto`) |
 | PUT/DELETE | `/api/people/{id}` | editar / borrar (también borra sus licencias) |
 | GET | `/api/leave-types` | tipos de licencia válidos |
 | GET/POST | `/api/leaves` | listar / crear `{personId, type, from, to, notes}` |
 | PUT/DELETE | `/api/leaves/{id}` | editar / borrar |
 | GET | `/api/holidays?year=2026` | feriados nacionales y extra del año |
-| POST | `/api/holidays/extra` | crear feriado extra `{date, name}` |
+| POST | `/api/holidays/extra` | crear feriado extra `{date, name, kind}` (`feriado` o `homeoffice`; este último llega en la lista con `type: "homeoffice"`) |
 | DELETE | `/api/holidays/extra/{id}` | borrar feriado extra |
+| GET/PUT | `/api/settings` | ajustes generales `{alertWeeks}` (cambiarlos: admin) |
+| GET/PUT | `/api/ho-exceptions` | listar / cargar un cambio puntual de HO `{personId, date, homeOffice, note}` |
+| DELETE | `/api/ho-exceptions/{id}` | borrar un cambio puntual |
 | GET | `/healthz` | health check |
 
 Los tipos de licencia se editan en `backend/internal/model/model.go` (`LeaveTypes`).
@@ -190,6 +198,14 @@ Volvé a correr el mismo `gcloud run deploy ... --source .`.
 gsutil mb -l $REGION gs://$PROJECT_ID-backups
 gcloud firestore export gs://$PROJECT_ID-backups/$(date +%F)
 ```
+
+## App Android
+
+La app está en `android/`. Es una app nativa liviana que abre la web desplegada en Cloud Run dentro de un WebView. La sesión (*Recordarme*) se guarda en el teléfono, el botón Atrás vuelve a la sección anterior, los enlaces a otros sitios se abren en el navegador y, sin conexión, muestra un aviso con *Reintentar*. Como muestra la web en vivo, cada deploy de la web llega solo a la app.
+
+- **Descargar:** cada push a `main` que toque `android/` compila el APK en GitHub Actions y lo publica como release. Enlace fijo a la última versión: https://github.com/facundogirardi/equipo-licencias/releases/latest/download/equipo-licencias.apk. En el teléfono hay que permitir instalar apps de esa fuente.
+- **Firma:** sin los secretos `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`, el APK se firma con una clave de debug. Funciona, pero para actualizar hay que desinstalar la versión anterior.
+- **URL:** se define en `android/app/build.gradle.kts` (`APP_URL`).
 
 ## Flujo de trabajo con Git
 
