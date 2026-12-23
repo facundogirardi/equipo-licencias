@@ -166,9 +166,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const alertSummary = (a: AnyAlert) =>
     a.kind === "oficina-llena"
       ? `🏢 ${longDay(a.date)}: ${a.office.length} personas en la oficina (máximo ${a.max})`
-      : a.kind === "ho-feriado"
-        ? `🎉 ${a.person.name} pierde el HO del ${a.dates.map(longDay).join(" y del ")}`
-        : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana del ${formatDate(a.monday)} (mínimo ${a.required})`;
+      : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana del ${formatDate(a.monday)} (mínimo ${a.required})`;
 
   // cupo de la oficina con los días fijos, y configuración recomendada
   const fixedLoads = useMemo(() => patternLoads(people), [people]);
@@ -245,8 +243,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
       </div>
       {upcomingAlerts.length === 0 ? (
         <div className="ok-box">
-          ✅ Sin alertas en las próximas {alertWeeks} {alertWeeks === 1 ? "semana" : "semanas"}: nadie tiene home office en un feriado, todos
-          cumplen su mínimo presencial{maxOffice > 0 && ` y ningún día van más de ${maxOffice} personas a la oficina`}.
+          ✅ Sin alertas en las próximas {alertWeeks} {alertWeeks === 1 ? "semana" : "semanas"}: todos cumplen su mínimo presencial{maxOffice > 0 && ` y ningún día van más de ${maxOffice} personas a la oficina`}.
         </div>
       ) : (
         <div className="alerts">
@@ -263,44 +260,6 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                   </span>
                 )}
                 <div className="alert-body">
-                  {alert.kind === "ho-feriado" && (
-                    <>
-                      <div>
-                        🎉 <strong>{alert.person.name}</strong> tiene home office el{" "}
-                        {alert.dates.map((d, i) => (
-                          <span key={d}>
-                            {i > 0 && " y el "}
-                            <strong>{longDay(d)}</strong> ({holidaysByDate.get(d)?.[0].name})
-                          </span>
-                        ))}
-                        , que es feriado.
-                      </div>
-                      <div className="alert-actions">
-                        {alert.options.length > 0 && <span className="muted small">Mover el HO a:</span>}
-                        {alert.options.map(({ date: d, breaksMin }) => (
-                          <button
-                            key={d}
-                            className={`secondary small-btn${breaksMin ? " warn-btn" : ""}`}
-                            disabled={busy !== null}
-                            title={breaksMin ? `Queda por debajo de su mínimo presencial: se le da el HO igual` : undefined}
-                            onClick={() => giveHO(alert.person, d, `Compensa feriado ${formatDate(alert.dates[0])}`)}
-                          >
-                            {breaksMin && "⚠ "}
-                            {shortDay(d)}
-                          </button>
-                        ))}
-                        {alert.options.length === 0 && <span className="muted small">No le quedan días presenciales esa semana para mover el HO.</span>}
-                        {isAdmin && (
-                          <button className="small-btn accept-btn" disabled={busy !== null} onClick={() => acceptAlert(alert, "Pierde el HO del feriado")}>
-                            ✓ Aceptar que lo pierde
-                          </button>
-                        )}
-                      </div>
-                      {alert.options.some((o) => o.breaksMin) && (
-                        <div className="muted small">⚠ Moverlo lo deja por debajo de {minPresencial(alert.person)} día(s) presencial(es): sería darle el HO igual.</div>
-                      )}
-                    </>
-                  )}
                   {alert.kind === "pocos-presenciales" && (
                     <>
                       <div>
@@ -434,7 +393,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                       {p.workMode !== "estandar" && <div className="mode-tag">{workModeInfo(p).short}</div>}
                     </div>
                     {alerts.length > 0 && (
-                      <span className="warn-dot" title={alerts.map((a) => (a.kind === "ho-feriado" ? "HO en feriado" : "Pocos días presenciales")).join(", ")}>
+                      <span className="warn-dot" title="Pocos días presenciales">
                         !
                       </span>
                     )}
@@ -442,11 +401,10 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                 </td>
                 {days.map(({ date, r }) => {
                   const clickable = isAdmin && (r.status === "office" || r.status === "homeoffice");
-                  const lost = r.status === "holiday" && r.patternHO && !r.leave && p.workMode !== "remoto";
                   return (
                     <td key={date} className="tile-cell">
                       <button
-                        className={`tile tile-${r.status}${r.exception ? " tile-exc" : ""}${lost ? " tile-lost" : ""}${r.teamHO ? " tile-teamho" : ""}`}
+                        className={`tile tile-${r.status}${r.exception ? " tile-exc" : ""}${r.teamHO ? " tile-teamho" : ""}`}
                         disabled={!clickable || busy !== null}
                         onClick={() => clickCell(p, date, r, presencial, required)}
                         title={
@@ -454,14 +412,12 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                             ? `Cambio puntual (le tocaba ${baseIsHO(p, date, schedule) ? "home office" : "oficina"})${r.exception.note ? ` · ${r.exception.note}` : ""}`
                             : r.teamHO
                               ? `Home office general: ${r.teamHO.name}`
-                              : lost
-                                ? "Feriado en su día de home office"
-                                : undefined
+                              : undefined
                         }
                       >
                         {r.status === "office" && "🏢 Oficina"}
                         {r.status === "homeoffice" && (r.teamHO ? "🏠 Home · general" : "🏠 Home")}
-                        {r.status === "holiday" && (lost ? "🎉 Feriado (era HO)" : "🎉 Feriado")}
+                        {r.status === "holiday" && "🎉 Feriado"}
                         {r.status === "leave" && `${leaveIcon(r.leave!.type)} ${r.leave!.type}`}
                         {r.exception && <span className="exc-mark">✎</span>}
                       </button>
