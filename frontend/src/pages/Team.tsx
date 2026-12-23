@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ReadOnlyNotice } from "../components/UserMenu";
-import type { AppData } from "../data";
+import { workModeInfo, type AppData } from "../data";
 import { WEEKDAYS } from "../dates";
 import type { Person } from "../types";
 
@@ -17,7 +17,7 @@ export function TeamPage({ data }: { data: AppData }) {
     setError(null);
     setSaving(true);
     try {
-      await api.createPerson({ name, email: "", homeOfficeDays: [] });
+      await api.createPerson({ name, email: "", homeOfficeDays: [], workMode: "estandar" });
       await reloadPeople();
       setName("");
     } catch (err) {
@@ -30,7 +30,7 @@ export function TeamPage({ data }: { data: AppData }) {
   async function saveEdit(p: Person) {
     if (!editing) return;
     try {
-      await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays });
+      await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode });
       await reloadPeople();
       setEditing(null);
     } catch (err) {
@@ -52,7 +52,12 @@ export function TeamPage({ data }: { data: AppData }) {
 
   return (
     <section>
-      <h1>Equipo</h1>
+      <div className="page-head">
+        <div>
+          <h1>Equipo</h1>
+          <p className="muted">Las personas del equipo. Los días de home office y la modalidad se configuran en Home Office.</p>
+        </div>
+      </div>
 
       {!isAdmin && <ReadOnlyNotice what="el equipo" />}
       {isAdmin && (
@@ -114,7 +119,9 @@ export function TeamPage({ data }: { data: AppData }) {
                 <tr key={p.id}>
                   <td>{p.name}</td>
                   <td>
-                    {p.homeOfficeDays.length === 0 ? (
+                    {p.workMode === "remoto" ? (
+                      <span className="pill pill-mode-remoto">100% home office</span>
+                    ) : p.homeOfficeDays.length === 0 ? (
                       <span className="muted">—</span>
                     ) : (
                       WEEKDAYS.filter((w) => p.homeOfficeDays.includes(w.n)).map((w) => (
@@ -123,6 +130,7 @@ export function TeamPage({ data }: { data: AppData }) {
                         </span>
                       ))
                     )}
+                    {p.workMode === "un-dia" && <span className="pill pill-mode-un-dia">{workModeInfo(p).short}</span>}
                   </td>
                   <td className="num">{leaves.filter((l) => l.personId === p.id).length}</td>
                   {isAdmin && (

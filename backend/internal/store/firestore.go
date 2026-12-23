@@ -202,3 +202,28 @@ func (s *FirestoreStore) SaveHOException(ctx context.Context, e model.HOExceptio
 func (s *FirestoreStore) DeleteHOException(ctx context.Context, id string) error {
 	return s.deleteExisting(ctx, colHOExceptions, id)
 }
+
+// ---- ajustes ----
+
+const colSettings, settingsDoc = "settings", "app"
+
+func (s *FirestoreStore) GetSettings(ctx context.Context) (model.Settings, error) {
+	var out model.Settings
+	d, err := s.c.Collection(colSettings).Doc(settingsDoc).Get(ctx)
+	switch {
+	case isNotFound(err):
+	case err != nil:
+		return out, err
+	default:
+		if err := d.DataTo(&out); err != nil {
+			return out, err
+		}
+	}
+	out.Normalize()
+	return out, nil
+}
+
+func (s *FirestoreStore) SaveSettings(ctx context.Context, st model.Settings) error {
+	_, err := s.c.Collection(colSettings).Doc(settingsDoc).Set(ctx, st)
+	return err
+}

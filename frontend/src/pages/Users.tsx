@@ -61,7 +61,12 @@ export function UsersPage({ me }: { me: User }) {
 
   return (
     <section>
-      <h1>Usuarios</h1>
+      <div className="page-head">
+        <div>
+          <h1>Usuarios</h1>
+          <p className="muted">Quién puede entrar a la app y con qué permisos.</p>
+        </div>
+      </div>
       <p className="muted">
         No hay registro abierto: solo un administrador crea usuarios. Cada uno entra con una contraseña temporal y la cambia en el primer ingreso. Los <b>miembros</b> ven todo y cargan licencias; los <b>administradores</b> además gestionan el equipo, el home office, los feriados y los usuarios.
       </p>

@@ -60,6 +60,9 @@ func (s *Server) Handler(staticDir string) http.Handler {
 	mux.HandleFunc("POST /api/holidays/extra", s.adminOnly(s.createExtraHoliday))
 	mux.HandleFunc("DELETE /api/holidays/extra/{id}", s.adminOnly(s.deleteExtraHoliday))
 
+	mux.HandleFunc("GET /api/settings", s.getSettings)
+	mux.HandleFunc("PUT /api/settings", s.adminOnly(s.saveSettings))
+
 	mux.HandleFunc("GET /api/ho-exceptions", s.listHOExceptions)
 	mux.HandleFunc("PUT /api/ho-exceptions", s.adminOnly(s.saveHOException))
 	mux.HandleFunc("DELETE /api/ho-exceptions/{id}", s.adminOnly(s.deleteHOException))
@@ -78,6 +81,7 @@ type personInput struct {
 	Name           string `json:"name"`
 	Email          string `json:"email"`
 	HomeOfficeDays []int  `json:"homeOfficeDays"`
+	WorkMode       string `json:"workMode"`
 }
 
 func (in *personInput) validate() error {
@@ -105,6 +109,12 @@ func (in *personInput) validate() error {
 	}
 	slices.Sort(days)
 	in.HomeOfficeDays = days
+	if in.WorkMode == "" {
+		in.WorkMode = model.WorkModeStandard
+	}
+	if !slices.Contains(model.WorkModes, in.WorkMode) {
+		return errors.New("modalidad de trabajo inválida")
+	}
 	return nil
 }
 
@@ -118,6 +128,9 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request) {
 	for i := range people {
 		if people[i].HomeOfficeDays == nil {
 			people[i].HomeOfficeDays = []int{}
+		}
+		if people[i].WorkMode == "" {
+			people[i].WorkMode = model.WorkModeStandard
 		}
 	}
 	sort.Slice(people, func(i, j int) bool { return strings.ToLower(people[i].Name) < strings.ToLower(people[j].Name) })
@@ -134,7 +147,7 @@ func (s *Server) createPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.Store.CreatePerson(r.Context(), model.Person{
-		Name: in.Name, Email: in.Email, HomeOfficeDays: in.HomeOfficeDays, CreatedAt: time.Now().UTC(),
+		Name: in.Name, Email: in.Email, HomeOfficeDays: in.HomeOfficeDays, WorkMode: in.WorkMode, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		internalErr(w, err)
@@ -158,7 +171,7 @@ func (s *Server) updatePerson(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	p.Name, p.Email, p.HomeOfficeDays = in.Name, in.Email, in.HomeOfficeDays
+	p.Name, p.Email, p.HomeOfficeDays, p.WorkMode = in.Name, in.Email, in.HomeOfficeDays, in.WorkMode
 	if err := s.Store.UpdatePerson(r.Context(), p); err != nil {
 		storeErr(w, err)
 		return
@@ -288,7 +301,11 @@ func (s *Server) listHolidays(w http.ResponseWriter, r *http.Request) {
 	prefix := strconv.Itoa(year) + "-"
 	for _, e := range extras {
 		if strings.HasPrefix(e.Date, prefix) {
-			out = append(out, model.Holiday{ID: e.ID, Date: e.Date, Name: e.Name, Type: "extra", Source: "extra"})
+			typ := "extra"
+			if e.Kind == model.DayKindHomeOffice {
+				typ = model.DayKindHomeOffice
+			}
+			out = append(out, model.Holiday{ID: e.ID, Date: e.Date, Name: e.Name, Type: typ, Source: "extra"})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Date < out[j].Date })
@@ -299,20 +316,34 @@ func (s *Server) createExtraHoliday(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Date string `json:"date"`
 		Name string `json:"name"`
+		Kind string `json:"kind"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if _, err := time.Parse(time.DateOnly, in.Date); err != nil {
+	d, err := time.Parse(time.DateOnly, in.Date)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "la fecha debe tener formato AAAA-MM-DD")
+		return
+	}
+	switch in.Kind {
+	case "", model.DayKindHoliday:
+		in.Kind = model.DayKindHoliday
+	case model.DayKindHomeOffice:
+		if wd := d.Weekday(); wd == time.Saturday || wd == time.Sunday {
+			writeErr(w, http.StatusBadRequest, "los días de home office general solo se cargan de lunes a viernes")
+			return
+		}
+	default:
+		writeErr(w, http.StatusBadRequest, "tipo de día inválido")
 		return
 	}
 	if in.Name == "" || len(in.Name) > 120 {
 		writeErr(w, http.StatusBadRequest, "el nombre es obligatorio (máx. 120 caracteres)")
 		return
 	}
-	h, err := s.Store.CreateExtraHoliday(r.Context(), model.ExtraHoliday{Date: in.Date, Name: in.Name, CreatedAt: time.Now().UTC()})
+	h, err := s.Store.CreateExtraHoliday(r.Context(), model.ExtraHoliday{Date: in.Date, Name: in.Name, Kind: in.Kind, CreatedAt: time.Now().UTC()})
 	if err != nil {
 		internalErr(w, err)
 		return
@@ -326,6 +357,33 @@ func (s *Server) deleteExtraHoliday(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- ajustes ----------
+
+func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Store.GetSettings(r.Context())
+	if err != nil {
+		internalErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
+	var in model.Settings
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.AlertWeeks < 1 || in.AlertWeeks > model.MaxAlertWeeks {
+		writeErr(w, http.StatusBadRequest, "las semanas de alerta deben estar entre 1 y 52")
+		return
+	}
+	if err := s.Store.SaveSettings(r.Context(), in); err != nil {
+		internalErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
 }
 
 // ---------- helpers ----------

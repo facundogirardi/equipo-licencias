@@ -8,9 +8,20 @@ type Person struct {
 	Name  string `json:"name" firestore:"name"`
 	Email string `json:"email" firestore:"email"`
 	// HomeOfficeDays: días de la semana fijos de home office (1=lunes ... 5=viernes).
-	HomeOfficeDays []int     `json:"homeOfficeDays" firestore:"homeOfficeDays"`
-	CreatedAt      time.Time `json:"createdAt" firestore:"createdAt"`
+	HomeOfficeDays []int `json:"homeOfficeDays" firestore:"homeOfficeDays"`
+	// WorkMode: modalidad de trabajo (ver WorkMode*). Vacío = estándar.
+	WorkMode  string    `json:"workMode" firestore:"workMode"`
+	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
+
+// Modalidades de trabajo: cuántos días presenciales se le piden a la persona por semana.
+const (
+	WorkModeStandard = "estandar" // mínimo MinPresencial días en la oficina
+	WorkModeOneDay   = "un-dia"   // viene un solo día a la semana
+	WorkModeRemote   = "remoto"   // 100% home office
+)
+
+var WorkModes = []string{WorkModeStandard, WorkModeOneDay, WorkModeRemote}
 
 // Leave es una licencia cargada para una persona. Fechas en formato YYYY-MM-DD, ambas inclusive.
 type Leave struct {
@@ -23,20 +34,25 @@ type Leave struct {
 	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
 
-// ExtraHoliday es un feriado / día no laborable cargado a mano (ej: Día del Bancario).
+// ExtraHoliday es un día cargado a mano: un feriado / día no laborable (ej: Día del Bancario)
+// o, con Kind = DayKindHomeOffice, un día hábil en que todo el equipo hace home office
+// por decisión del jefe.
 type ExtraHoliday struct {
-	ID        string    `json:"id" firestore:"-"`
-	Date      string    `json:"date" firestore:"date"`
-	Name      string    `json:"name" firestore:"name"`
+	ID   string `json:"id" firestore:"-"`
+	Date string `json:"date" firestore:"date"`
+	Name string `json:"name" firestore:"name"`
+	// Kind: DayKindHoliday (o vacío, en los cargados antes) o DayKindHomeOffice.
+	Kind      string    `json:"kind" firestore:"kind"`
 	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
 
 // Holiday es la vista unificada de feriados (nacionales + extra) que consume el front.
+// Los días de home office general vienen con Type "homeoffice": no son feriados.
 type Holiday struct {
 	ID     string `json:"id,omitempty"`
 	Date   string `json:"date"`
 	Name   string `json:"name"`
-	Type   string `json:"type"`   // inamovible | trasladable | puente | extra
+	Type   string `json:"type"`   // inamovible | trasladable | puente | extra | homeoffice
 	Source string `json:"source"` // nacional | extra
 }
 
@@ -88,4 +104,31 @@ type User struct {
 	SessionVersion int       `json:"sessionVersion" firestore:"sessionVersion"`
 	CreatedAt      time.Time `json:"createdAt" firestore:"createdAt"`
 	LastLogin      time.Time `json:"lastLogin" firestore:"lastLogin"`
+}
+
+// Tipos de día cargado a mano (ExtraHoliday.Kind).
+const (
+	DayKindHoliday    = "feriado"
+	DayKindHomeOffice = "homeoffice"
+)
+
+// Settings son los ajustes generales de la app (un solo documento).
+type Settings struct {
+	// AlertWeeks: cuántas semanas hacia adelante se revisan las alertas de home office.
+	AlertWeeks int `json:"alertWeeks" firestore:"alertWeeks"`
+}
+
+const (
+	DefaultAlertWeeks = 8
+	MaxAlertWeeks     = 52
+)
+
+// Normalize completa los valores por defecto de los ajustes que no se guardaron nunca.
+func (s *Settings) Normalize() {
+	if s.AlertWeeks <= 0 {
+		s.AlertWeeks = DefaultAlertWeeks
+	}
+	if s.AlertWeeks > MaxAlertWeeks {
+		s.AlertWeeks = MaxAlertWeeks
+	}
 }

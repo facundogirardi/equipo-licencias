@@ -4,8 +4,18 @@ export interface Person {
   email: string;
   /** 1 = lunes ... 5 = viernes */
   homeOfficeDays: number[];
+  workMode: WorkMode;
   createdAt: string;
 }
+
+/** estandar: mínimo 2 días presenciales · un-dia: viene 1 día · remoto: 100% home office */
+export type WorkMode = "estandar" | "un-dia" | "remoto";
+
+export const WORK_MODES: { id: WorkMode; label: string; short: string; minPresencial: number }[] = [
+  { id: "estandar", label: "Estándar (mín. 2 días presenciales)", short: "Estándar", minPresencial: 2 },
+  { id: "un-dia", label: "Viene 1 día a la semana", short: "1 día presencial", minPresencial: 1 },
+  { id: "remoto", label: "100% home office", short: "100% home", minPresencial: 0 },
+];
 
 export interface Leave {
   id: string;
@@ -21,12 +31,20 @@ export interface Holiday {
   id?: string;
   date: string;
   name: string;
-  type: "inamovible" | "trasladable" | "puente" | "extra" | string;
+  /** homeoffice = día hábil de home office para todo el equipo (no es feriado) */
+  type: "inamovible" | "trasladable" | "puente" | "extra" | "homeoffice" | string;
   source: "nacional" | "extra";
 }
 
 export type LeaveInput = Omit<Leave, "id" | "createdAt">;
-export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays">;
+export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays" | "workMode">;
+
+export type DayKind = "feriado" | "homeoffice";
+
+export interface Settings {
+  /** cuántas semanas hacia adelante se revisan las alertas de home office */
+  alertWeeks: number;
+}
 
 /** Cambio puntual de home office para una fecha (pisa el patrón semanal). id = personId_fecha */
 export interface HOException {

@@ -149,7 +149,12 @@ export function LeavesPage({ data }: { data: AppData }) {
 
   return (
     <section>
-      <h1>Licencias</h1>
+      <div className="page-head">
+        <div>
+          <h1>Licencias</h1>
+          <p className="muted">Vacaciones, enfermedad, estudio y demás ausencias del equipo.</p>
+        </div>
+      </div>
 
       {people.length === 0 ? (
         <p className="muted">Primero agregá personas en la pestaña <a href="#equipo">Equipo</a>.</p>

@@ -7,6 +7,8 @@ import type { Leave, Person } from "../types";
 interface DayInfo {
   date: string;
   holidays: { name: string; type: string }[];
+  /** día de home office general (decisión del jefe) */
+  teamHO?: { name: string };
   leave: { person: Person; leave: Leave }[];
   ho: Person[];
   office: Person[];
@@ -27,7 +29,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   const [month, setMonth] = useState(now.getMonth()); // 0-11
   const [personFilter, setPersonFilter] = useState("");
   const [selected, setSelected] = useState(today);
-  const { ensureYears, people, leaves, holidaysByDate, schedule } = data;
+  const { ensureYears, people, leaves, holidaysByDate, teamHODays, schedule } = data;
 
   useEffect(() => {
     ensureYears(year);
@@ -47,7 +49,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   }, [year, month]);
 
   const info = (date: string): DayInfo => {
-    const d: DayInfo = { date, holidays: holidaysByDate.get(date) ?? [], leave: [], ho: [], office: [] };
+    const d: DayInfo = { date, holidays: holidaysByDate.get(date) ?? [], teamHO: teamHODays.get(date), leave: [], ho: [], office: [] };
     for (const p of visiblePeople) {
       const s = dayStatus(date, p, schedule);
       if (s.status === "leave") d.leave.push({ person: p, leave: s.leave! });
@@ -168,6 +170,7 @@ export function CalendarPage({ data }: { data: AppData }) {
               !inMonth && "out",
               isWeekend(date) && "weekend",
               isHol && "holiday",
+              !isHol && !isWeekend(date) && d.teamHO && "teamho",
               date === today && "today",
               date === selected && "selected",
             ]
@@ -182,9 +185,14 @@ export function CalendarPage({ data }: { data: AppData }) {
                 </div>
                 {d.holidays.map((h) => (
                   <div key={h.name} className="holiday-ribbon" title={h.name}>
-                    {h.name}
+                    🎉 {h.name}
                   </div>
                 ))}
+                {!isHol && !isWeekend(date) && d.teamHO && (
+                  <div className="teamho-ribbon" title={`Home office general: ${d.teamHO.name}`}>
+                    🏠 {d.teamHO.name}
+                  </div>
+                )}
                 {d.leave.map(({ person, leave }) => {
                   const contPrev = date !== leave.from && wd !== 1;
                   const contNext = date !== leave.to && wd !== 7;
@@ -207,6 +215,12 @@ export function CalendarPage({ data }: { data: AppData }) {
                     {d.ho.length > 5 && <span className="avatar avatar-sm avatar-more">+{d.ho.length - 5}</span>}
                   </div>
                 )}
+                {d.ho.length + d.office.length > 0 && (
+                  <div className="occupancy" title={`🏢 ${d.office.length} en la oficina · 🏠 ${d.ho.length} en home office`}>
+                    <span className="occ-office" style={{ flexGrow: d.office.length }} />
+                    <span className="occ-ho" style={{ flexGrow: d.ho.length }} />
+                  </div>
+                )}
               </button>
             );
           })}
@@ -225,6 +239,13 @@ export function CalendarPage({ data }: { data: AppData }) {
               <div className="small">{h.type === "extra" ? "Feriado del equipo" : `Feriado ${h.type}`}</div>
             </div>
           ))}
+
+          {!isWeekend(selected) && sel.holidays.length === 0 && sel.teamHO && (
+            <div className="panel-teamho">
+              🏠 <strong>Home office general</strong>
+              <div className="small">{sel.teamHO.name}</div>
+            </div>
+          )}
 
           {isWeekend(selected) && sel.holidays.length === 0 && <p className="muted">Fin de semana 😎</p>}
 
