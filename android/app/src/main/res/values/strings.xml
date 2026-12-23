@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Equipo</string>
+    <string name="offline_title">Sin conexión</string>
+    <string name="offline_detail">No se pudo abrir la app. Revisá la conexión a internet y probá de nuevo.</string>
+    <string name="retry">Reintentar</string>
+</resources>

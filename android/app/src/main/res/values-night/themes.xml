@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Con el teléfono en modo oscuro, la web pasa sola a su diseño oscuro. -->
+    <style name="Theme.Equipo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+</resources>
