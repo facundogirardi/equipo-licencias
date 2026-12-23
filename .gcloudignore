@@ -3,3 +3,4 @@ frontend/dist
 backend/data
 **/*.exe
 .git
+android
