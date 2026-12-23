@@ -16,6 +16,7 @@ import {
 } from "../data";
 import { addDays, formatDate, isoWeekday, mondayOf, MONTHS, todayISO, WEEKDAY_NAMES, WEEKDAYS } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
+import { patternLoads, recommend } from "../recommend";
 import { WORK_MODES, type Person, type WorkMode } from "../types";
 
 /** Opciones del selector de semanas de alerta. */
@@ -54,6 +55,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [weekStart, setWeekStart] = useState(thisMonday);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showRec, setShowRec] = useState(false);
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
@@ -167,6 +169,25 @@ export function HomeOfficePage({ data }: { data: AppData }) {
       : a.kind === "ho-feriado"
         ? `🎉 ${a.person.name} pierde el HO del ${a.dates.map(longDay).join(" y del ")}`
         : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana del ${formatDate(a.monday)} (mínimo ${a.required})`;
+
+  // cupo de la oficina con los días fijos, y configuración recomendada
+  const fixedLoads = useMemo(() => patternLoads(people), [people]);
+  const overDays = maxOffice > 0 ? WEEKDAYS.filter((_, i) => fixedLoads[i] > maxOffice) : [];
+  const fullDays = maxOffice > 0 ? WEEKDAYS.filter((_, i) => fixedLoads[i] === maxOffice) : [];
+  const rec = useMemo(() => recommend(people, maxOffice), [people, maxOffice]);
+
+  function applyRecommendation() {
+    const changed = rec.rows.filter((r) => r.changed);
+    if (!confirm(`¿Aplicar la configuración recomendada?\nCambian los días fijos de: ${changed.map((r) => r.person.name).join(", ")}.`)) return;
+    run("recommend", async () => {
+      for (const r of changed) {
+        const p = r.person;
+        await api.updatePerson(p.id, { name: p.name, email: p.email, homeOfficeDays: r.homeOfficeDays, workMode: p.workMode });
+      }
+      await reloadPeople();
+      setShowRec(false);
+    });
+  }
 
   const upcomingExceptions = hoExceptions.filter((e) => e.date >= thisMonday);
   const specialPeople = people.filter((p) => p.workMode !== "estandar");
@@ -500,6 +521,28 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         El patrón de todas las semanas. La <strong>modalidad</strong> marca las excepciones: quien viene un solo día a la semana o hace 100% home
         office. Para un cambio de una sola fecha, usá el detalle semanal de arriba.
       </p>
+      {overDays.length > 0 ? (
+        <div className="alert-card oficina-llena capacity-alert">
+          <span className="avatar avatar-md avatar-icon">🏢</span>
+          <div className="alert-body">
+            <div>
+              Con los días fijos, {overDays.map((w) => `el ${w.long.toLowerCase()} van ${fixedLoads[w.n - 1]}`).join(", ")} personas a la oficina: se pasa
+              del máximo de <strong>{maxOffice}</strong>.
+            </div>
+            <div className="muted small">Mirá la configuración recomendada abajo de la tabla.</div>
+          </div>
+          {!showRec && (
+            <button className="secondary small-btn" onClick={() => setShowRec(true)}>
+              Ver recomendación
+            </button>
+          )}
+        </div>
+      ) : fullDays.length > 0 ? (
+        <div className="capacity-note">
+          ⚠ Con los días fijos, {fullDays.map((w) => w.long.toLowerCase()).join(", ")} la oficina queda justo en el máximo ({maxOffice}): cualquier
+          cambio puntual a presencial ese día lo supera.
+        </div>
+      ) : null}
       <div className="table-wrap">
         <table className="ho-table">
           <thead>
@@ -566,6 +609,23 @@ export function HomeOfficePage({ data }: { data: AppData }) {
               );
             })}
           </tbody>
+          <tfoot>
+            <tr>
+              <td className="muted small" colSpan={2}>
+                En la oficina {maxOffice > 0 && `(máximo ${maxOffice})`}
+              </td>
+              {WEEKDAYS.map((w, i) => {
+                const n = fixedLoads[i];
+                const cls = maxOffice > 0 && n > maxOffice ? " over" : maxOffice > 0 && n === maxOffice ? " at-max" : "";
+                return (
+                  <td key={w.n} className={`center small${cls}`} title={cls === " over" ? "Supera el máximo" : cls ? "Justo en el máximo" : undefined}>
+                    🏢 <strong>{n}</strong>
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+          </tfoot>
         </table>
       </div>
       {specialPeople.length > 0 && (
@@ -573,6 +633,102 @@ export function HomeOfficePage({ data }: { data: AppData }) {
           Excepciones: {specialPeople.map((p) => `${p.name} (${workModeInfo(p).short.toLowerCase()})`).join(", ")}.
         </p>
       )}
+
+      {/* ---------------- recomendación ---------------- */}
+      <div className={`card rec-card${showRec ? " open" : ""}`}>
+        <div className="rec-head">
+          <div>
+            <h3>💡 Configuración recomendada</h3>
+            <p className="muted small">
+              Días fijos que cumplen el mínimo presencial de cada persona
+              {maxOffice > 0 ? ` y el máximo de ${maxOffice} en la oficina` : ""}, con la menor cantidad de cambios y los días lo más parejos
+              posible. Quien hace 100% home no entra en la cuenta.
+            </p>
+          </div>
+          <button className="secondary" onClick={() => setShowRec(!showRec)}>
+            {showRec ? "Ocultar" : "Ver recomendación"}
+          </button>
+        </div>
+        {showRec &&
+          (!rec.feasible ? (
+            <div className="alert">
+              No hay forma de respetar el máximo de {maxOffice} personas por día: con los días presenciales que necesita el equipo hace falta un
+              máximo de al menos <strong>{rec.neededMax}</strong>, o pasar a alguien a "1 día presencial" o "100% home".
+            </div>
+          ) : rec.changes === 0 ? (
+            <div className="ok-box">✅ La configuración actual ya es la recomendada: no hace falta cambiar nada.</div>
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table className="ho-table rec-table">
+                  <thead>
+                    <tr>
+                      <th>Persona</th>
+                      {WEEKDAYS.map((w) => (
+                        <th key={w.n} className="center">
+                          {w.short}
+                        </th>
+                      ))}
+                      <th>Cambio</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rec.rows
+                      .filter((r) => r.changed)
+                      .map((r) => (
+                        <tr key={r.person.id}>
+                          <td>
+                            <div className="person-cell">
+                              <span className="avatar avatar-sm" style={{ background: personColor(r.person.id, ids) }}>
+                                {initials(r.person.name)}
+                              </span>
+                              {r.person.name}
+                            </div>
+                          </td>
+                          {WEEKDAYS.map((w) => {
+                            const now = r.office.includes(w.n);
+                            const before = r.currentOffice.includes(w.n);
+                            return (
+                              <td key={w.n} className={`center rec-cell${now !== before ? " diff" : ""}`}>
+                                {now ? "🏢" : "🏠"}
+                              </td>
+                            );
+                          })}
+                          <td className="small">
+                            {WEEKDAYS.filter((w) => r.office.includes(w.n) && !r.currentOffice.includes(w.n))
+                              .map((w) => `va el ${w.long.toLowerCase()}`)
+                              .concat(WEEKDAYS.filter((w) => !r.office.includes(w.n) && r.currentOffice.includes(w.n)).map((w) => `HO el ${w.long.toLowerCase()}`))
+                              .join(" · ")}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td className="muted small">En la oficina (antes → después)</td>
+                      {WEEKDAYS.map((w, i) => (
+                        <td key={w.n} className={`center small${maxOffice > 0 && rec.loads[i] > maxOffice ? " over" : ""}`}>
+                          {rec.currentLoads[i]} → <strong>{rec.loads[i]}</strong>
+                        </td>
+                      ))}
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              {isAdmin && (
+                <div className="rec-actions">
+                  <span className="muted small">
+                    Cambia los días fijos de {rec.changes} persona{rec.changes === 1 ? "" : "s"}. Los cambios puntuales ya cargados se mantienen.
+                  </span>
+                  <button disabled={busy !== null} onClick={applyRecommendation}>
+                    Aplicar recomendación
+                  </button>
+                </div>
+              )}
+            </>
+          ))}
+      </div>
 
       {/* ---------------- cambios puntuales ---------------- */}
       <div className="section-head">

@@ -22,20 +22,37 @@ function Avatar({ person, color, size = "sm", title }: { person: Person; color: 
   );
 }
 
+type View = "semana" | "mes";
+
+const shortMonth = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
+
+/** "21 – 27 dic 2026" o, si la semana cruza de mes, "28 dic – 3 ene 2027". */
+function weekTitle(monday: string): string {
+  const sunday = addDays(monday, 6);
+  const d = (iso: string) => Number(iso.slice(8));
+  if (monday.slice(0, 7) === sunday.slice(0, 7)) return `${d(monday)} – ${d(sunday)} ${shortMonth(sunday)} ${sunday.slice(0, 4)}`;
+  const y = monday.slice(0, 4) === sunday.slice(0, 4) ? "" : ` ${monday.slice(0, 4)}`;
+  return `${d(monday)} ${shortMonth(monday)}${y} – ${d(sunday)} ${shortMonth(sunday)} ${sunday.slice(0, 4)}`;
+}
+
 export function CalendarPage({ data }: { data: AppData }) {
-  const now = new Date();
   const today = todayISO();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth()); // 0-11
+  // vista semanal por defecto; "cursor" es cualquier día de la semana o del mes que se mira
+  const [view, setView] = useState<View>("semana");
+  const [cursor, setCursor] = useState(today);
   const [personFilter, setPersonFilter] = useState("");
   const [selected, setSelected] = useState(today);
-  const { ensureYears, people, leaves, holidaysByDate, teamHODays, schedule } = data;
+  const { ensureYears, people, leaves, holidaysByDate, teamHODays, schedule, settings } = data;
+  const year = Number(cursor.slice(0, 4));
+  const month = Number(cursor.slice(5, 7)) - 1; // 0-11
+  const weekStart = mondayOf(cursor);
 
   useEffect(() => {
     ensureYears(year);
+    if (view === "semana") ensureYears(Number(addDays(weekStart, 6).slice(0, 4)));
     if (month === 0) ensureYears(year - 1);
     if (month === 11) ensureYears(year + 1);
-  }, [year, month, ensureYears]);
+  }, [year, month, view, weekStart, ensureYears]);
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const color = (p: Person) => personColor(p.id, ids);
@@ -76,15 +93,16 @@ export function CalendarPage({ data }: { data: AppData }) {
   ).size;
 
   const move = (delta: number) => {
-    const d = new Date(year, month + delta, 1);
-    setYear(d.getFullYear());
-    setMonth(d.getMonth());
+    if (view === "semana") setCursor(addDays(weekStart, delta * 7));
+    else setCursor(toISO(new Date(year, month + delta, 1)));
   };
   const goToday = () => {
-    setYear(now.getFullYear());
-    setMonth(now.getMonth());
+    setCursor(today);
     setSelected(today);
   };
+  const isCurrent = view === "semana" ? weekStart === mondayOf(today) : cursor.slice(0, 7) === today.slice(0, 7);
+  const weekDays = eachDay(weekStart, addDays(weekStart, 6));
+  const maxOffice = settings.maxOffice;
 
   const sel = info(selected);
 
@@ -92,12 +110,31 @@ export function CalendarPage({ data }: { data: AppData }) {
     <section>
       <div className="cal-toolbar">
         <div className="cal-title">
-          <button className="round" onClick={() => move(-1)} aria-label="Mes anterior">‹</button>
-          <h1>
-            {MONTHS[month]} <span className="muted-strong">{year}</span>
-          </h1>
-          <button className="round" onClick={() => move(1)} aria-label="Mes siguiente">›</button>
-          <button className="secondary" onClick={goToday}>Hoy</button>
+          <button className="round" onClick={() => move(-1)} aria-label={view === "semana" ? "Semana anterior" : "Mes anterior"}>
+            ‹
+          </button>
+          {view === "semana" ? (
+            <h1 className="week-title">
+              <span className="muted-strong small-title">Semana</span> {weekTitle(weekStart)}
+            </h1>
+          ) : (
+            <h1>
+              {MONTHS[month]} <span className="muted-strong">{year}</span>
+            </h1>
+          )}
+          <button className="round" onClick={() => move(1)} aria-label={view === "semana" ? "Semana siguiente" : "Mes siguiente"}>
+            ›
+          </button>
+          <button className="secondary" onClick={goToday} disabled={isCurrent && selected === today}>
+            Hoy
+          </button>
+        </div>
+        <div className="segmented small-seg" role="tablist" aria-label="Vista del calendario">
+          {(["semana", "mes"] as View[]).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "on" : ""} onClick={() => setView(v)}>
+              {v === "semana" ? "Semana" : "Mes"}
+            </button>
+          ))}
         </div>
         <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)}>
           <option value="">👥 Todo el equipo</option>
@@ -154,6 +191,71 @@ export function CalendarPage({ data }: { data: AppData }) {
         <p className="muted">Todavía no hay personas cargadas. El administrador las agrega en la pestaña <a href="#equipo">Equipo</a>.</p>
       )}
 
+      {view === "semana" && (
+        <div className="week-view">
+          {weekDays.map((date) => {
+            const d = info(date);
+            const weekend = isWeekend(date);
+            const isHol = d.holidays.length > 0;
+            const over = maxOffice > 0 && d.office.length > maxOffice;
+            const cls = ["wk-day", weekend && "weekend", isHol && "holiday", !isHol && !weekend && d.teamHO && "teamho", date === today && "today"]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <div key={date} className={cls}>
+                <div className="wk-head">
+                  <span className="wk-wd">{WEEKDAY_NAMES[isoWeekday(date)].slice(0, weekend ? 3 : 20)}</span>
+                  <span className="wk-num">{Number(date.slice(8))}</span>
+                  {!weekend && <span className="wk-month">{shortMonth(date)}</span>}
+                </div>
+                {d.holidays.map((h) => (
+                  <div key={h.name} className="holiday-ribbon wrap" title={h.name}>
+                    🎉 {h.name}
+                  </div>
+                ))}
+                {!isHol && !weekend && d.teamHO && (
+                  <div className="teamho-ribbon wrap" title={`Home office general: ${d.teamHO.name}`}>
+                    🏠 {d.teamHO.name}
+                  </div>
+                )}
+                {!weekend && !isHol && (
+                  <div className="wk-body">
+                    {d.leave.length > 0 && (
+                      <WeekGroup icon="🌴" title="Licencia" count={d.leave.length}>
+                        {d.leave.map(({ person, leave }) => (
+                          <li key={person.id} title={`${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}>
+                            <Avatar person={person} color={color(person)} />
+                            <span className="wk-name">{person.name}</span>
+                            <span className="wk-tag">{leaveIcon(leave.type)}</span>
+                          </li>
+                        ))}
+                      </WeekGroup>
+                    )}
+                    <WeekGroup icon="🏢" title="Oficina" count={d.office.length} extra={maxOffice > 0 ? `/${maxOffice}` : undefined} over={over}>
+                      {d.office.map((p) => (
+                        <li key={p.id}>
+                          <Avatar person={p} color={color(p)} />
+                          <span className="wk-name">{p.name}</span>
+                        </li>
+                      ))}
+                    </WeekGroup>
+                    <WeekGroup icon="🏠" title="Home" count={d.ho.length}>
+                      {d.ho.map((p) => (
+                        <li key={p.id}>
+                          <Avatar person={p} color={color(p)} />
+                          <span className="wk-name">{p.name}</span>
+                        </li>
+                      ))}
+                    </WeekGroup>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {view === "mes" && (
       <div className="cal-layout">
         <div className="calendar">
           {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d, i) => (
@@ -284,6 +386,7 @@ export function CalendarPage({ data }: { data: AppData }) {
           )}
         </aside>
       </div>
+      )}
 
       {people.length > 0 && (
         <div className="team-legend">
@@ -300,6 +403,21 @@ export function CalendarPage({ data }: { data: AppData }) {
         </div>
       )}
     </section>
+  );
+}
+
+function WeekGroup({ icon, title, count, extra, over, children }: { icon: string; title: string; count: number; extra?: string; over?: boolean; children: ReactNode[] }) {
+  return (
+    <div className={`wk-group${over ? " over" : ""}`}>
+      <div className="wk-group-title">
+        {icon} {title}
+        <span className="count" title={over ? "Más personas que el máximo de la oficina" : undefined}>
+          {count}
+          {extra}
+        </span>
+      </div>
+      {children.length === 0 ? <p className="small muted">—</p> : <ul>{children}</ul>}
+    </div>
   );
 }
 
