@@ -147,12 +147,11 @@ func (s *Settings) Normalize() {
 
 // Tipos de alerta que se pueden aceptar (AlertAck.Kind).
 const (
-	AlertHOHoliday  = "ho-feriado"         // HO fijo que cae feriado: se acepta que lo pierde
 	AlertFewOffice  = "pocos-presenciales" // menos días presenciales que su mínimo esa semana
 	AlertOfficeFull = "oficina-llena"      // más personas presenciales que el máximo ese día
 )
 
-var AlertKinds = []string{AlertHOHoliday, AlertFewOffice, AlertOfficeFull}
+var AlertKinds = []string{AlertFewOffice, AlertOfficeFull}
 
 // AlertAck es una alerta que el administrador aceptó ("permitir"): deja de mostrarse.
 // Date es el lunes de la semana (alertas por persona) o el día (oficina llena).

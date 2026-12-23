@@ -50,7 +50,7 @@ export interface Settings {
   maxOffice: number;
 }
 
-export type AlertKind = "ho-feriado" | "pocos-presenciales" | "oficina-llena";
+export type AlertKind = "pocos-presenciales" | "oficina-llena";
 
 /** Alerta aceptada ("permitir"). date = lunes de la semana, o el día en "oficina-llena". */
 export interface AlertAck {

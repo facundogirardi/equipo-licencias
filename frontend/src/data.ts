@@ -209,18 +209,11 @@ export function dayStatus(date: string, person: Person, s: Schedule): DayResult 
 
 // ---------------- reglas de presencialidad ----------------
 
-export type WeekAlert =
-  | {
-      kind: "ho-feriado";
-      person: Person;
-      /** lunes de la semana */
-      monday: string;
-      /** feriados que caen en un día fijo de HO y todavía no se compensaron */
-      dates: string[];
-      /** días presenciales a los que se puede mover el HO; breaksMin = lo deja por debajo de su mínimo */
-      options: { date: string; breaksMin: boolean }[];
-    }
-  | { kind: "pocos-presenciales"; person: Person; monday: string; presencial: number; required: number; hoDays: string[] };
+/**
+ * Alerta semanal de una persona. Que un día fijo de HO caiga feriado o no laborable no es una
+ * alerta: ese día simplemente no se trabaja.
+ */
+export type WeekAlert = { kind: "pocos-presenciales"; person: Person; monday: string; presencial: number; required: number; hoDays: string[] };
 
 export interface WeekCheck {
   person: Person;
@@ -237,9 +230,9 @@ export interface WeekCheck {
  * Revisa la semana de una persona (monday = lunes de esa semana).
  * - Mínimo presencial según su modalidad (estándar 2, un día 1, 100% home 0). Si entre feriados,
  *   licencias y días de HO general le quedan menos días posibles en la oficina, se le piden los que le queden.
- * - HO en feriado: si un día fijo de HO cae feriado (y ese día no tenía licencia), se avisa para
- *   moverlo a otro día de la semana, salvo que ya se haya cargado un cambio puntual que lo compense.
- *   No aplica a quien hace 100% home.
+ * - Un día fijo de HO que cae feriado o no laborable no genera alerta.
+ * - Si un día de home office general cae en uno de sus días presenciales, esa semana alcanza con 1 día
+ *   en la oficina.
  */
 export function checkWeek(person: Person, monday: string, s: Schedule): WeekCheck {
   const days = [0, 1, 2, 3, 4].map((i) => {
@@ -250,21 +243,11 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
   const presencial = working.filter((d) => d.r.status === "office").length;
   // los días de HO general no se pueden exigir presenciales
   const possibleOffice = working.filter((d) => !d.r.teamHO).length;
-  const required = Math.min(minPresencial(person), possibleOffice);
+  // si un HO general cae en uno de sus días presenciales, esa semana alcanza con 1 día en la oficina
+  const lostOfficeDay = days.some((d) => d.r.teamHO && !d.r.patternHO);
+  const min = lostOfficeDay ? Math.min(minPresencial(person), 1) : minPresencial(person);
+  const required = Math.min(min, possibleOffice);
   const alerts: WeekAlert[] = [];
-
-  if (person.workMode !== "remoto") {
-    // HO fijo que cae feriado (si la persona tenía licencia ese día, no se cuenta)
-    const lost = days.filter((d) => d.r.status === "holiday" && d.r.patternHO && !d.r.leave);
-    // HO extra ya cargado como cambio puntual en días que no son de HO fijo
-    const extra = days.filter((d) => d.r.status === "homeoffice" && d.r.exception && !d.r.patternHO).length;
-    const pending = lost.slice(extra);
-    if (pending.length > 0) {
-      const breaksMin = presencial - 1 < required;
-      const options = working.filter((d) => d.r.status === "office").map((d) => ({ date: d.date, breaksMin }));
-      alerts.push({ kind: "ho-feriado", person, monday, dates: pending.map((d) => d.date), options });
-    }
-  }
 
   if (presencial < required) {
     alerts.push({
