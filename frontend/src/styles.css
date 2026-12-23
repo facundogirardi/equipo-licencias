@@ -189,6 +189,11 @@ button.secondary:hover:not(:disabled) { background: var(--surface-2); color: var
 button.link { background: none; color: var(--primary); padding: 0.25rem 0.5rem; border-radius: 7px; font-weight: 600; }
 button.link:hover:not(:disabled) { background: var(--primary-soft); }
 button.link.danger { color: var(--danger); }
+button.link.warn { color: var(--leave-fg); }
+button.link.warn:hover:not(:disabled) { background: var(--warn-bg); }
+tr.inactive-row td { color: var(--muted); }
+tr.inactive-row .pill:not(.pill-inactive) { opacity: 0.6; }
+.pill-inactive { background: var(--surface-3); color: var(--muted); border: 1px dashed var(--border-strong); }
 button.link.danger:hover:not(:disabled) { background: var(--danger-soft); }
 
 input, select, textarea {
@@ -312,7 +317,8 @@ button.round:hover:not(:disabled) { background: var(--primary-soft); color: var(
 
 .calendar {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* sábado y domingo angostos: el espacio queda para los días hábiles */
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.4fr));
   background: var(--border);
   gap: 1px;
   border: 1px solid var(--border);
@@ -342,7 +348,11 @@ button.round:hover:not(:disabled) { background: var(--primary-soft); color: var(
 }
 .calendar .cal-day:hover:not(:disabled) { background: var(--surface-2); }
 .calendar .cal-day.weekend { background: var(--surface-2); }
-.calendar .cal-day.weekend .cal-num { color: var(--muted); font-weight: 600; }
+.calendar .cal-day.weekend .cal-num { color: var(--muted); font-weight: 600; font-size: 0.95rem; }
+.calendar .cal-day.weekend { padding: 0.45rem 0.3rem; }
+.calendar .cal-day.weekend .avatars, .calendar .cal-day.weekend .occupancy, .calendar .cal-day.weekend .ho-count { display: none; }
+.calendar .cal-day.weekend .holiday-ribbon, .calendar .cal-day.weekend .leave-bar { font-size: 0.62rem; padding-left: 0.3rem; padding-right: 0.3rem; }
+.cal-head.weekend { padding-left: 0; padding-right: 0; letter-spacing: 0.04em; }
 .calendar .cal-day.holiday { background: var(--holiday-bg); }
 .calendar .cal-day.teamho { background: var(--teamho-bg); }
 .calendar .cal-day.out { opacity: 0.38; }
@@ -457,6 +467,17 @@ button.date-btn:hover:not(:disabled) { background: var(--primary-soft); }
 button.small-btn { padding: 0.25rem 0.7rem; font-size: 0.8rem; border-radius: 8px; }
 .pill-now { background: var(--primary); color: var(--on-primary); margin-left: 0.4rem; }
 
+.settings-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
+.alert-card.oficina-llena { border-left-color: var(--office); }
+.avatar-icon { background: var(--office-bg); font-size: 1.05rem; border-color: var(--border); }
+button.accept-btn { background: var(--ho-bg); color: var(--ho-fg); border: 1px solid color-mix(in srgb, var(--ho) 35%, transparent); }
+button.accept-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ho) 18%, var(--ho-bg)); }
+button.secondary.warn-btn { border-color: color-mix(in srgb, var(--leave) 60%, transparent); color: var(--leave-fg); background: var(--warn-bg); }
+.accepted-box { margin-top: 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.55rem 0.9rem; font-size: 0.88rem; }
+.accepted-box summary { cursor: pointer; color: var(--ho-fg); font-weight: 650; }
+.accepted-box ul { list-style: none; margin: 0.5rem 0 0.2rem; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.accepted-box li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; color: var(--text-2); }
+
 /* ---------- home office: detalle semanal ---------- */
 .week-grid th, .week-grid td { border-right: 1px solid var(--border); }
 .week-grid th:last-child, .week-grid td:last-child { border-right: none; }
@@ -502,6 +523,8 @@ td.tile-cell { padding: 0.35rem; }
 .presencial { display: inline-block; border-radius: 999px; padding: 0.18rem 0.7rem; font-weight: 750; font-size: 0.83rem; white-space: nowrap; }
 .presencial.ok { background: var(--ho-bg); color: var(--ho-fg); }
 .presencial.bad { background: var(--danger-soft); color: var(--danger); }
+.presencial.accepted { background: var(--surface-3); color: var(--text-2); }
+.week-grid tfoot td.over { background: var(--danger-soft); color: var(--danger); font-weight: 700; }
 select.mode-select { padding: 0.35rem 0.55rem; font-size: 0.85rem; font-weight: 550; max-width: 270px; }
 select.mode-select.mode-remoto { background: var(--ho-bg); color: var(--ho-fg); border-color: color-mix(in srgb, var(--ho) 35%, transparent); }
 select.mode-select.mode-un-dia { background: var(--teamho-bg); color: var(--teamho-fg); border-color: color-mix(in srgb, var(--teamho) 35%, transparent); }
@@ -596,6 +619,8 @@ label.check { flex-direction: row; align-items: center; gap: 0.55rem; cursor: po
   .cal-title h1 { font-size: 1.35rem; min-width: 0; }
   .cal-head { padding: 0.5rem 0; font-size: 0.66rem; letter-spacing: 0.04em; }
   .calendar .cal-day { min-height: 74px; padding: 0.25rem; gap: 2px; }
+  .calendar { grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.5fr)); }
+  .calendar .cal-day.weekend .cal-num { font-size: 0.75rem; min-width: 0; }
   .cal-num { font-size: 0.95rem; min-width: 1.7rem; height: 1.7rem; }
   .ho-count { display: none; }
   /* en celular, licencias y feriados se ven como líneas de color: el detalle está en el panel del día */

@@ -8,7 +8,7 @@ import type { Leave, LeaveInput } from "../types";
 const emptyForm = (): LeaveInput => ({ personId: "", type: "Vacaciones", from: todayISO(), to: todayISO(), notes: "" });
 
 export function LeavesPage({ data }: { data: AppData }) {
-  const { people, leaves, leaveTypes, holidaysByDate, ensureYears, personName, reloadLeaves, isAdmin } = data;
+  const { people, allPeople, leaves, leaveTypes, holidaysByDate, ensureYears, personName, reloadLeaves, isAdmin } = data;
   const currentYear = new Date().getFullYear();
   const [form, setForm] = useState<LeaveInput>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -165,11 +165,14 @@ export function LeavesPage({ data }: { data: AppData }) {
             Persona
             <select value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })} required>
               <option value="">— Elegir —</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              {allPeople
+                .filter((p) => !p.inactive || p.id === form.personId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.inactive ? " (desactivada)" : ""}
+                  </option>
+                ))}
             </select>
           </label>
           <label>
@@ -233,9 +236,10 @@ export function LeavesPage({ data }: { data: AppData }) {
         <div className="toolbar-actions">
           <select value={filterPerson} onChange={(e) => setFilterPerson(e.target.value)}>
             <option value="">Todas las personas</option>
-            {people.map((p) => (
+            {allPeople.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
+                {p.inactive ? " (desactivada)" : ""}
               </option>
             ))}
           </select>

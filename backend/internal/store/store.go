@@ -35,6 +35,11 @@ type Store interface {
 	SaveHOException(ctx context.Context, e model.HOException) (model.HOException, error)
 	DeleteHOException(ctx context.Context, id string) error
 
+	ListAlertAcks(ctx context.Context) ([]model.AlertAck, error)
+	// SaveAlertAck crea o reemplaza la aceptación de esa alerta.
+	SaveAlertAck(ctx context.Context, a model.AlertAck) (model.AlertAck, error)
+	DeleteAlertAck(ctx context.Context, id string) error
+
 	// GetSettings devuelve los ajustes generales, con los valores por defecto si nunca se guardaron.
 	GetSettings(ctx context.Context) (model.Settings, error)
 	SaveSettings(ctx context.Context, s model.Settings) error

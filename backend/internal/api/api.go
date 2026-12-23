@@ -63,6 +63,10 @@ func (s *Server) Handler(staticDir string) http.Handler {
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.adminOnly(s.saveSettings))
 
+	mux.HandleFunc("GET /api/alert-acks", s.listAlertAcks)
+	mux.HandleFunc("PUT /api/alert-acks", s.adminOnly(s.saveAlertAck))
+	mux.HandleFunc("DELETE /api/alert-acks/{id}", s.adminOnly(s.deleteAlertAck))
+
 	mux.HandleFunc("GET /api/ho-exceptions", s.listHOExceptions)
 	mux.HandleFunc("PUT /api/ho-exceptions", s.adminOnly(s.saveHOException))
 	mux.HandleFunc("DELETE /api/ho-exceptions/{id}", s.adminOnly(s.deleteHOException))
@@ -82,6 +86,8 @@ type personInput struct {
 	Email          string `json:"email"`
 	HomeOfficeDays []int  `json:"homeOfficeDays"`
 	WorkMode       string `json:"workMode"`
+	// Inactive es opcional: si no viene, se mantiene el estado actual de la persona.
+	Inactive *bool `json:"inactive"`
 }
 
 func (in *personInput) validate() error {
@@ -172,6 +178,9 @@ func (s *Server) updatePerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Name, p.Email, p.HomeOfficeDays, p.WorkMode = in.Name, in.Email, in.HomeOfficeDays, in.WorkMode
+	if in.Inactive != nil {
+		p.Inactive = *in.Inactive
+	}
 	if err := s.Store.UpdatePerson(r.Context(), p); err != nil {
 		storeErr(w, err)
 		return
@@ -379,6 +388,11 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "las semanas de alerta deben estar entre 1 y 52")
 		return
 	}
+	if in.MaxOffice != nil && (*in.MaxOffice < 0 || *in.MaxOffice > model.MaxMaxOffice) {
+		writeErr(w, http.StatusBadRequest, "el máximo de personas en la oficina debe estar entre 0 (sin límite) y 500")
+		return
+	}
+	in.Normalize()
 	if err := s.Store.SaveSettings(r.Context(), in); err != nil {
 		internalErr(w, err)
 		return

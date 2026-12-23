@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { addDays, isoWeekday, isWeekend } from "./dates";
-import { WORK_MODES, type Holiday, type HOException, type Leave, type Person, type Settings } from "./types";
+import { WORK_MODES, type AlertAck, type AlertKind, type Holiday, type HOException, type Leave, type Person, type Settings } from "./types";
 
 /** Todo lo necesario para saber qué hace cada persona cada día. */
 export interface Schedule {
@@ -12,12 +12,21 @@ export interface Schedule {
   teamHODays: Map<string, Holiday>;
   /** cambios puntuales de HO, por id (personId_fecha) */
   exceptions: Map<string, HOException>;
+  /** alertas aceptadas, por id (kind_personId_fecha) */
+  acks: Map<string, AlertAck>;
 }
 
-export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8 };
+export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8, maxOffice: 6 };
+
+export const ackId = (kind: AlertKind, personId: string, date: string) => `${kind}_${personId}_${date}`;
 
 export interface AppData {
+  /** personas activas: las que se ven en calendario, home office y alertas */
   people: Person[];
+  /** todas, también las desactivadas (equipo, nombres en licencias) */
+  allPeople: Person[];
+  alertAcks: AlertAck[];
+  reloadAlertAcks: () => Promise<void>;
   leaves: Leave[];
   leaveTypes: string[];
   /** feriados por fecha (de todos los años cargados). No incluye los días de HO general. */
@@ -43,7 +52,8 @@ export interface AppData {
 }
 
 export function useAppData(isAdmin: boolean): AppData {
-  const [people, setPeople] = useState<Person[]>([]);
+  const [allPeople, setPeople] = useState<Person[]>([]);
+  const [alertAcks, setAlertAcks] = useState<AlertAck[]>([]);
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<string[]>([]);
   const [holidays, setHolidays] = useState<Record<number, Holiday[]>>({});
@@ -56,9 +66,10 @@ export function useAppData(isAdmin: boolean): AppData {
   const reloadPeople = useCallback(async () => {
     const list = (await api.listPeople()) ?? [];
     // por si el backend manda null en vez de []
-    setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [], workMode: p.workMode || "estandar" })));
+    setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [], workMode: p.workMode || "estandar", inactive: !!p.inactive })));
   }, []);
   const reloadLeaves = useCallback(async () => setLeaves((await api.listLeaves()) ?? []), []);
+  const reloadAlertAcks = useCallback(async () => setAlertAcks((await api.listAlertAcks()) ?? []), []);
   const reloadHOExceptions = useCallback(async () => setHOExceptions((await api.listHOExceptions()) ?? []), []);
   const reloadHolidays = useCallback(async (year: number) => {
     const list = await api.listHolidays(year);
@@ -85,13 +96,14 @@ export function useAppData(isAdmin: boolean): AppData {
       reloadPeople(),
       reloadLeaves(),
       reloadHOExceptions(),
+      reloadAlertAcks(),
       api.leaveTypes().then((t) => setLeaveTypes(t ?? [])),
       api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })),
     ])
       .catch((e) => setError(String(e.message ?? e)))
       .finally(() => setLoading(false));
     ensureYears(new Date().getFullYear());
-  }, [reloadPeople, reloadLeaves, reloadHOExceptions, ensureYears]);
+  }, [reloadPeople, reloadLeaves, reloadHOExceptions, reloadAlertAcks, ensureYears]);
 
   const { holidaysByDate, teamHODays } = useMemo(() => {
     const hol = new Map<string, Holiday[]>();
@@ -106,14 +118,24 @@ export function useAppData(isAdmin: boolean): AppData {
   }, [holidays]);
 
   const schedule = useMemo<Schedule>(
-    () => ({ leaves, holidaysByDate, teamHODays, exceptions: new Map(hoExceptions.map((e) => [e.id, e])) }),
-    [leaves, holidaysByDate, teamHODays, hoExceptions],
+    () => ({
+      leaves,
+      holidaysByDate,
+      teamHODays,
+      exceptions: new Map(hoExceptions.map((e) => [e.id, e])),
+      acks: new Map(alertAcks.map((a) => [a.id, a])),
+    }),
+    [leaves, holidaysByDate, teamHODays, hoExceptions, alertAcks],
   );
 
-  const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
+  const people = useMemo(() => allPeople.filter((p) => !p.inactive), [allPeople]);
+  const names = useMemo(() => new Map(allPeople.map((p) => [p.id, p.name])), [allPeople]);
 
   return {
     people,
+    allPeople,
+    alertAcks,
+    reloadAlertAcks,
     leaves,
     leaveTypes,
     holidaysByDate,
@@ -191,19 +213,24 @@ export type WeekAlert =
   | {
       kind: "ho-feriado";
       person: Person;
+      /** lunes de la semana */
+      monday: string;
       /** feriados que caen en un día fijo de HO y todavía no se compensaron */
       dates: string[];
-      /** días a los que se puede mover el HO sin romper el mínimo presencial */
-      options: string[];
+      /** días presenciales a los que se puede mover el HO; breaksMin = lo deja por debajo de su mínimo */
+      options: { date: string; breaksMin: boolean }[];
     }
-  | { kind: "pocos-presenciales"; person: Person; presencial: number; required: number; hoDays: string[] };
+  | { kind: "pocos-presenciales"; person: Person; monday: string; presencial: number; required: number; hoDays: string[] };
 
 export interface WeekCheck {
   person: Person;
   days: { date: string; r: DayResult }[];
   presencial: number;
   required: number;
+  /** alertas pendientes */
   alerts: WeekAlert[];
+  /** alertas que el administrador aceptó ("permitir") */
+  accepted: WeekAlert[];
 }
 
 /**
@@ -233,8 +260,9 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
     const extra = days.filter((d) => d.r.status === "homeoffice" && d.r.exception && !d.r.patternHO).length;
     const pending = lost.slice(extra);
     if (pending.length > 0) {
-      const options = presencial - 1 >= required ? working.filter((d) => d.r.status === "office").map((d) => d.date) : [];
-      alerts.push({ kind: "ho-feriado", person, dates: pending.map((d) => d.date), options });
+      const breaksMin = presencial - 1 < required;
+      const options = working.filter((d) => d.r.status === "office").map((d) => ({ date: d.date, breaksMin }));
+      alerts.push({ kind: "ho-feriado", person, monday, dates: pending.map((d) => d.date), options });
     }
   }
 
@@ -242,10 +270,33 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
     alerts.push({
       kind: "pocos-presenciales",
       person,
+      monday,
       presencial,
       required,
       hoDays: working.filter((d) => d.r.status === "homeoffice" && !d.r.teamHO).map((d) => d.date),
     });
   }
-  return { person, days, presencial, required, alerts };
+  const isAcked = (a: WeekAlert) => s.acks.has(ackId(a.kind, person.id, monday));
+  return { person, days, presencial, required, alerts: alerts.filter((a) => !isAcked(a)), accepted: alerts.filter(isAcked) };
+}
+
+// ---------------- cupo de la oficina ----------------
+
+export interface OfficeFullAlert {
+  kind: "oficina-llena";
+  date: string;
+  /** quiénes van presencial ese día */
+  office: Person[];
+  max: number;
+}
+
+/** Personas presenciales ese día. */
+export const officeOn = (date: string, people: Person[], s: Schedule) => people.filter((p) => dayStatus(date, p, s).status === "office");
+
+/** Alerta si ese día van más personas a la oficina que el máximo (max 0 = sin límite). */
+export function checkOfficeFull(date: string, people: Person[], s: Schedule, max: number): { alert?: OfficeFullAlert; accepted: boolean } {
+  if (max <= 0 || isWeekend(date) || s.holidaysByDate.has(date)) return { accepted: false };
+  const office = officeOn(date, people, s);
+  if (office.length <= max) return { accepted: false };
+  return { alert: { kind: "oficina-llena", date, office, max }, accepted: s.acks.has(ackId("oficina-llena", "", date)) };
 }

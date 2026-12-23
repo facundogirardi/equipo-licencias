@@ -227,3 +227,21 @@ func (s *FirestoreStore) SaveSettings(ctx context.Context, st model.Settings) er
 	_, err := s.c.Collection(colSettings).Doc(settingsDoc).Set(ctx, st)
 	return err
 }
+
+// ---- alertas aceptadas ----
+
+const colAlertAcks = "alert_acks"
+
+func (s *FirestoreStore) ListAlertAcks(ctx context.Context) ([]model.AlertAck, error) {
+	return listAll(ctx, s.c, colAlertAcks, func(a *model.AlertAck, id string) { a.ID = id })
+}
+
+func (s *FirestoreStore) SaveAlertAck(ctx context.Context, a model.AlertAck) (model.AlertAck, error) {
+	a.ID = model.AlertAckID(a.Kind, a.PersonID, a.Date)
+	_, err := s.c.Collection(colAlertAcks).Doc(a.ID).Set(ctx, a)
+	return a, err
+}
+
+func (s *FirestoreStore) DeleteAlertAck(ctx context.Context, id string) error {
+	return s.deleteExisting(ctx, colAlertAcks, id)
+}

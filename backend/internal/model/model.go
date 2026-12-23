@@ -10,7 +10,10 @@ type Person struct {
 	// HomeOfficeDays: días de la semana fijos de home office (1=lunes ... 5=viernes).
 	HomeOfficeDays []int `json:"homeOfficeDays" firestore:"homeOfficeDays"`
 	// WorkMode: modalidad de trabajo (ver WorkMode*). Vacío = estándar.
-	WorkMode  string    `json:"workMode" firestore:"workMode"`
+	WorkMode string `json:"workMode" firestore:"workMode"`
+	// Inactive: la persona está desactivada (no aparece en calendario, home office ni alertas;
+	// sus licencias se conservan).
+	Inactive  bool      `json:"inactive" firestore:"inactive"`
 	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
 
@@ -116,11 +119,16 @@ const (
 type Settings struct {
 	// AlertWeeks: cuántas semanas hacia adelante se revisan las alertas de home office.
 	AlertWeeks int `json:"alertWeeks" firestore:"alertWeeks"`
+	// MaxOffice: máximo de personas presenciales por día antes de avisar. 0 = sin límite.
+	// Es puntero para distinguir "nunca se guardó" (nil, va el default) de 0.
+	MaxOffice *int `json:"maxOffice" firestore:"maxOffice"`
 }
 
 const (
 	DefaultAlertWeeks = 8
 	MaxAlertWeeks     = 52
+	DefaultMaxOffice  = 6
+	MaxMaxOffice      = 500
 )
 
 // Normalize completa los valores por defecto de los ajustes que no se guardaron nunca.
@@ -131,4 +139,32 @@ func (s *Settings) Normalize() {
 	if s.AlertWeeks > MaxAlertWeeks {
 		s.AlertWeeks = MaxAlertWeeks
 	}
+	if s.MaxOffice == nil {
+		v := DefaultMaxOffice
+		s.MaxOffice = &v
+	}
 }
+
+// Tipos de alerta que se pueden aceptar (AlertAck.Kind).
+const (
+	AlertHOHoliday  = "ho-feriado"         // HO fijo que cae feriado: se acepta que lo pierde
+	AlertFewOffice  = "pocos-presenciales" // menos días presenciales que su mínimo esa semana
+	AlertOfficeFull = "oficina-llena"      // más personas presenciales que el máximo ese día
+)
+
+var AlertKinds = []string{AlertHOHoliday, AlertFewOffice, AlertOfficeFull}
+
+// AlertAck es una alerta que el administrador aceptó ("permitir"): deja de mostrarse.
+// Date es el lunes de la semana (alertas por persona) o el día (oficina llena).
+// PersonID va vacío en las alertas de oficina llena.
+// El ID es determinístico: <kind>_<personId>_<fecha>, así hay una sola por alerta.
+type AlertAck struct {
+	ID        string    `json:"id" firestore:"-"`
+	Kind      string    `json:"kind" firestore:"kind"`
+	PersonID  string    `json:"personId" firestore:"personId"`
+	Date      string    `json:"date" firestore:"date"`
+	Note      string    `json:"note" firestore:"note"`
+	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
+}
+
+func AlertAckID(kind, personID, date string) string { return kind + "_" + personID + "_" + date }
