@@ -1,6 +1,14 @@
 # Equipo · Licencias y Home Office
 
-🌐 **Demo online:** https://equipo-licencias-771709309271.southamerica-east1.run.app
+**Licencias y home office del equipo**: planilla de licencias con días hábiles y feriados de Argentina, días fijos de home office por persona, home office general, alertas de presencialidad y cupo de la oficina, y un calendario semanal. Backend en **Go**, frontend en **React + TypeScript**, desplegado en **Cloud Run + Firestore**, con **app Android** (Kotlin).
+
+[![ci](https://github.com/facundogirardi/equipo-licencias/actions/workflows/ci.yml/badge.svg)](https://github.com/facundogirardi/equipo-licencias/actions/workflows/ci.yml)
+[![android](https://github.com/facundogirardi/equipo-licencias/actions/workflows/android.yml/badge.svg)](https://github.com/facundogirardi/equipo-licencias/actions/workflows/android.yml)
+![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-React_19-3178C6?logo=typescript&logoColor=white)
+![Cloud Run](https://img.shields.io/badge/Cloud_Run-Firestore-4285F4?logo=googlecloud&logoColor=white)
+
+🌐 **Web:** https://equipo-licencias-771709309271.southamerica-east1.run.app · 📱 **App Android:** [descargar el APK](https://github.com/facundogirardi/equipo-licencias/releases/latest/download/equipo-licencias.apk)
 
 > Pide usuario y contraseña: las cuentas las crea un administrador (ver [Cómo ingresar](#cómo-ingresar)). Antes de cargar datos reales del equipo, validalo con el área de seguridad.
 
