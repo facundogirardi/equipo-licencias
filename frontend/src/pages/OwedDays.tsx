@@ -4,6 +4,8 @@ import { addDays, currentWorkMonday, formatDate, isoWeekNumber, todayISO } from 
 import { initials, personColor } from "../people";
 
 const RANGE_OPTIONS = [
+  { weeks: 1, label: "Esta semana (1 sem.)" },
+  { weeks: 2, label: "Últimas 2 semanas" },
   { weeks: 4, label: "Últimas 4 semanas" },
   { weeks: 8, label: "Últimas 8 semanas" },
   { weeks: 12, label: "Últimas 12 semanas" },
