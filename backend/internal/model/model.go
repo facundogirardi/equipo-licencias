@@ -97,9 +97,9 @@ const (
 // User es una cuenta para entrar a la app. El ID del documento es el username en minúsculas.
 // Las etiquetas json son para el archivo local: la API nunca devuelve este tipo (ver userView).
 type User struct {
-	Username     string `json:"username" firestore:"-"`
-	Name         string `json:"name" firestore:"name"`
-	Role         string `json:"role" firestore:"role"`
+	Username string `json:"username" firestore:"-"`
+	Name     string `json:"name" firestore:"name"`
+	Role     string `json:"role" firestore:"role"`
 	// PersonID vincula la cuenta con una persona del equipo (opcional).
 	PersonID     string `json:"personId" firestore:"personId"`
 	PasswordHash string `json:"passwordHash" firestore:"passwordHash"`
