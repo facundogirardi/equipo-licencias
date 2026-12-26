@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ReadOnlyNotice } from "../components/UserMenu";
+import { toast } from "../components/Toast";
 import { workModeInfo, type AppData } from "../data";
 import { WEEKDAYS } from "../dates";
 import type { Person, User } from "../types";
@@ -47,7 +48,7 @@ export function TeamPage({ data }: { data: AppData }) {
       }
       await reloadUsers();
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     }
   }
 
@@ -76,8 +77,9 @@ export function TeamPage({ data }: { data: AppData }) {
       await api.updatePerson(p.id, { name: editing.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode, inactive: p.inactive });
       await reloadPeople();
       setEditing(null);
+      toast("Persona actualizada", "ok");
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     }
   }
 
@@ -93,7 +95,7 @@ export function TeamPage({ data }: { data: AppData }) {
       await api.updatePerson(p.id, { name: p.name, email: p.email, homeOfficeDays: p.homeOfficeDays, workMode: p.workMode, inactive: !active });
       await reloadPeople();
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     }
   }
 
@@ -109,7 +111,7 @@ export function TeamPage({ data }: { data: AppData }) {
       await api.deletePerson(p.id);
       await Promise.all([reloadPeople(), reloadLeaves(), reloadUsers()]);
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     }
   }
 

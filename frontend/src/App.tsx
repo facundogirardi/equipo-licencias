@@ -3,6 +3,7 @@ import { api, AUTH_LOST } from "./api";
 import { useAppData } from "./data";
 import { ChangePasswordForm, LoginPage } from "./components/Auth";
 import { UserMenu } from "./components/UserMenu";
+import { ToastHost } from "./components/Toast";
 import { IconCalendar, IconHoliday, IconHome, IconLeave, IconShield, IconTeam } from "./components/Icons";
 import { CalendarPage } from "./pages/Calendar";
 import { LeavesPage } from "./pages/Leaves";
@@ -138,6 +139,7 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
           </div>
         )}
       </main>
+      <ToastHost />
     </div>
   );
 }

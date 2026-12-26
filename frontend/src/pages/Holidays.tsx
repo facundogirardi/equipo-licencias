@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ReadOnlyNotice } from "../components/UserMenu";
 import { DateInput } from "../components/DateInput";
+import { toast } from "../components/Toast";
 import type { AppData } from "../data";
 import { formatDate, isoWeekday, isWeekend, MONTHS, todayISO, WEEKDAY_NAMES } from "../dates";
 import type { DayKind, Holiday } from "../types";
@@ -71,8 +72,9 @@ export function HolidaysPage({ data }: { data: AppData }) {
     try {
       await api.deleteExtraHoliday(h.id);
       await reloadHolidays(year);
+      toast("Día eliminado", "ok");
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     }
   }
 

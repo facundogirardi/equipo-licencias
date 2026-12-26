@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { DateInput } from "../components/DateInput";
 import { ReadOnlyNotice } from "../components/UserMenu";
+import { toast } from "../components/Toast";
 import { dayStatus, type AppData } from "../data";
 import {
   addDays,
@@ -184,8 +185,9 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         setForm(emptyForm(defaultPersonId));
       }
       await reloadLeaves();
+      toast("Licencia eliminada", "ok");
     } catch (err) {
-      alert((err as Error).message);
+      toast((err as Error).message, "error");
     } finally {
       setBusyId(null);
     }

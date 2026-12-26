@@ -14,8 +14,9 @@
 
 Web interna para el equipo:
 
-- **Licencias**: planilla para cargar licencias (vacaciones, enfermedad, estudio, etc.). Calcula los días hábiles sin contar fines de semana ni feriados, avisa si la licencia empieza o termina en un día no hábil, tiene un resumen anual por persona y exporta a CSV (abre bien en Excel).
-- **Home Office**: días fijos de HO de cada persona, cambios puntuales por fecha, detalle semanal y alertas cuando alguien va menos días presenciales de los que le tocan. Que un día fijo de HO caiga feriado o no laborable no es una alerta. Cuántas semanas hacia adelante se revisan las alertas lo elige el administrador (de 1 a 52; por defecto 8).
+- **Licencias**: planilla para cargar licencias (vacaciones, enfermedad, estudio, etc.). Calcula los días hábiles sin contar fines de semana ni feriados, avisa si la licencia empieza o termina en un día no hábil, tiene un resumen anual por persona, vista rápida semanal/mensual del equipo y exporta a CSV (abre bien en Excel). Solo los **administradores** cargan, editan y borran licencias; los **miembros** las consultan.
+- **Home Office**: días fijos de cada persona (**tildado = presencial / `Ofi`**, sin tildar = home office / `HO`), cambios puntuales por fecha con **motivo** (ej. *Licencia médica*) y **auditoría** (`updatedBy`), carga de **rangos de excepciones** (salteando fines de semana y feriados), detalle semanal y alertas cuando alguien va menos días presenciales de los que le tocan. Las semanas ya terminadas (sábado/domingo) no generan alertas.
+- **Equipo (miembros)**: para usuarios no administradores, la pestaña *Equipo* muestra una tabla semanal simple donde cualquier miembro puede modificar días por excepción respetando el cupo máximo de la oficina y el mínimo presencial semanal (bajar del mínimo requiere autorización de un administrador).
 - **Configuración recomendada**: en *Días fijos y modalidad*, una fila muestra cuántas personas van a la oficina cada día con los días fijos, y avisa si se pasa del máximo (o si queda justo). La recomendación propone días fijos que cumplen el mínimo de cada persona y el máximo de la oficina, con la menor cantidad de cambios y los días lo más parejos posible; se aplica con un botón. El cálculo está en `frontend/src/recommend.ts`.
 - **Cupo de la oficina**: alerta cuando un día van más personas presenciales que el máximo configurado (por defecto 6; también puede ser *sin límite*), con botones para pasar a alguien a home ese día.
 - **Permitir alertas**: además de mover el día, cada alerta se puede aceptar. Para pocos días presenciales, *Permitir esta semana*. Para la oficina llena, *Permitir ese día*. Las alertas permitidas quedan en una lista aparte y se pueden deshacer.
@@ -24,7 +25,7 @@ Web interna para el equipo:
 - **Home office general**: desde Feriados, el jefe marca días hábiles en que todo el equipo trabaja desde casa, sin que sean feriado. Esos días no cuentan para el mínimo presencial de la semana, y si caen en un día presencial de alguien, esa semana a esa persona le alcanza con 1 día en la oficina; si alguien tiene que ir igual, se le carga un cambio puntual.
 - **Equipo**: agregar, editar, desactivar y quitar personas. Una persona desactivada no aparece en el calendario, home office ni alertas; sus licencias quedan guardadas y se puede reactivar.
 - **Usuarios y permisos**: para entrar hace falta usuario y contraseña; sin sesión no se ve nada ni responde la API. Los **miembros** ven el calendario, las licencias y el equipo, y cargan licencias. Los **administradores** además editan y borran licencias, exportan el CSV, gestionan el equipo, el home office, los feriados y los usuarios (pestaña **Usuarios**).
-- **Calendario**: arranca en la vista **semanal**, con cada día y quién está de licencia, en la oficina (con el cupo, en rojo si se pasa) y en home. Con **Mes** se pasa a la vista mensual, donde cada día muestra licencias, feriados, home office general y una barra con la proporción oficina / home. El sábado y el domingo van en columnas angostas.
+- **Calendario**: lunes a viernes (sin sábados ni domingos), con **número de semana ISO** (`Sem. XX` / `SXX`), vista **semanal** por defecto y vista **mensual** con contadores `Lic / Ofi / HO`, feriados, home office general y barra de proporción oficina / home. Si el usuario está vinculado a una persona del equipo, su nombre se resalta con la etiqueta **Vos**. Quienes están de licencia no suman en oficina ni en home office.
 - **App Android**: la misma web dentro de una app (ver [App Android](#app-android)). En el celular la navegación pasa a una barra inferior, y el diseño respeta el modo oscuro del sistema.
 
 | Capa | Tecnología |
@@ -143,7 +144,8 @@ Todas las rutas, salvo las tres primeras, requieren sesión. Las que modifican d
 | GET/PUT | `/api/settings` | ajustes generales `{alertWeeks, maxOffice}` (`maxOffice` 0 = sin límite; cambiarlos: admin) |
 | GET/PUT | `/api/alert-acks` | listar / permitir una alerta `{kind, personId, date, note}` (`kind`: `pocos-presenciales` u `oficina-llena`; `date`: lunes de la semana, o el día en `oficina-llena`) |
 | DELETE | `/api/alert-acks/{id}` | deshacer una alerta permitida |
-| GET/PUT | `/api/ho-exceptions` | listar / cargar un cambio puntual de HO `{personId, date, homeOffice, note}` |
+| GET/PUT | `/api/ho-exceptions` | listar / cargar un cambio puntual de HO `{personId, date, homeOffice, note}` (guarda `updatedBy`; miembros validan cupo y mínimo) |
+| POST | `/api/ho-exceptions/range` | cargar un rango de excepciones `{personId, from, to, homeOffice, note}` salteando findes y feriados (admin) |
 | DELETE | `/api/ho-exceptions/{id}` | borrar un cambio puntual |
 | GET | `/healthz` | health check |
 

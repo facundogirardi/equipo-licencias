@@ -769,6 +769,34 @@ select.mode-select.mode-un-dia { background: var(--teamho-bg); color: var(--team
 code.secret { font-size: 1rem; padding: 0.12rem 0.4rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; user-select: all; }
 label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-2); font-weight: 500; font-size: 0.84rem; }
 
+/* ---------- toast notifications ---------- */
+.toast-host {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-width: min(360px, calc(100vw - 2rem));
+}
+.toast {
+  background: var(--text);
+  color: var(--surface);
+  padding: 0.65rem 0.95rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 550;
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  animation: fadeIn 0.16s ease-out;
+}
+.toast-error { background: var(--danger); color: #fff; }
+.toast-ok { background: var(--ho); color: #fff; }
+@media (max-width: 760px) {
+  .toast-host { left: 0.85rem; right: 0.85rem; bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + 0.75rem); max-width: none; }
+}
+
 /* =========================================================================
    Responsive
    ========================================================================= */

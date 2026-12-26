@@ -70,5 +70,7 @@ export const api = {
 
   listHOExceptions: () => request<HOException[]>("GET", "/api/ho-exceptions"),
   saveHOException: (e: Omit<HOException, "id">) => request<HOException>("PUT", "/api/ho-exceptions", e),
+  saveHOExceptionRange: (r: { personId: string; from: string; to: string; homeOffice: boolean; note: string }) =>
+    request<HOException[]>("POST", "/api/ho-exceptions/range", r),
   deleteHOException: (id: string) => request<void>("DELETE", `/api/ho-exceptions/${encodeURIComponent(id)}`),
 };

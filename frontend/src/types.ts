@@ -68,6 +68,7 @@ export interface HOException {
   date: string;
   homeOffice: boolean;
   note: string;
+  updatedBy?: string;
 }
 
 export type Role = "admin" | "member";

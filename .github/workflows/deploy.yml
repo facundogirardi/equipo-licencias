@@ -1,0 +1,46 @@
+# Despliegue automático a Cloud Run (opcional).
+# Se activa al configurar las variables/secretos de Workload Identity Federation en GitHub:
+#   - vars.GCP_WIF_PROVIDER
+#   - vars.GCP_DEPLOY_SA
+#   - vars.GCP_PROJECT_ID (opcional; default equipo-licencias-713140)
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "frontend/**", "Dockerfile"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    if: vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'equipo-licencias-713140' }}
+      REGION: southamerica-east1
+      SERVICE: equipo-licencias
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy en Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --source=. \
+            --region="$REGION" \
+            --service-account="$SERVICE@$PROJECT_ID.iam.gserviceaccount.com" \
+            --set-env-vars="STORE=firestore,GOOGLE_CLOUD_PROJECT=$PROJECT_ID" \
+            --set-secrets="ADMIN_PASSWORD=equipo-admin-password:latest" \
+            --allow-unauthenticated \
+            --min-instances=0 --max-instances=2 --memory=256Mi --quiet

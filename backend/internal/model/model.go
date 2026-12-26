@@ -82,6 +82,7 @@ type HOException struct {
 	Date       string    `json:"date" firestore:"date"`
 	HomeOffice bool      `json:"homeOffice" firestore:"homeOffice"`
 	Note       string    `json:"note" firestore:"note"`
+	UpdatedBy  string    `json:"updatedBy" firestore:"updatedBy"`
 	CreatedAt  time.Time `json:"createdAt" firestore:"createdAt"`
 }
 

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
+import { DateInput } from "../components/DateInput";
+import { toast } from "../components/Toast";
 import {
   ackId,
   baseIsHO,
@@ -69,6 +71,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [showRec, setShowRec] = useState(false);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [reasonNote, setReasonNote] = useState("");
+  const [rangeForm, setRangeForm] = useState({ personId: "", from: today, to: today, homeOffice: true, note: "Licencia médica" });
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
@@ -145,7 +148,30 @@ export function HomeOfficePage({ data }: { data: AppData }) {
     const note = reasonNote.trim();
     setPendingChange(null);
     setReasonNote("");
-    setDay(person, date, toHO, note);
+    setDay(person, date, toHO, note).then(() => toast("Cambio puntual guardado", "ok"));
+  }
+
+  function submitRange(e: FormEvent) {
+    e.preventDefault();
+    if (!rangeForm.personId || !rangeForm.from || !rangeForm.to) {
+      setError("Completá persona, fecha desde y hasta.");
+      return;
+    }
+    if (rangeForm.to < rangeForm.from) {
+      setError("La fecha 'hasta' no puede ser anterior a 'desde'.");
+      return;
+    }
+    run("range", async () => {
+      const saved = await api.saveHOExceptionRange({
+        personId: rangeForm.personId,
+        from: rangeForm.from,
+        to: rangeForm.to,
+        homeOffice: rangeForm.homeOffice,
+        note: rangeForm.note.trim(),
+      });
+      await reloadHOExceptions();
+      toast(`Se guardaron ${saved.length} día(s) hábil(es)`, "ok");
+    });
   }
 
   const savePerson = (p: Person, changes: Partial<Pick<Person, "homeOfficeDays" | "workMode">>) =>
@@ -731,6 +757,60 @@ export function HomeOfficePage({ data }: { data: AppData }) {
       <div className="section-head">
         <h2>Cambios puntuales cargados</h2>
       </div>
+      {isAdmin && (
+        <form className="card form-grid" onSubmit={submitRange}>
+          <h3 style={{ gridColumn: "1 / -1", margin: 0, fontSize: "0.95rem" }}>Cargar rango de excepciones</h3>
+          <label>
+            Persona
+            <select value={rangeForm.personId} onChange={(e) => setRangeForm({ ...rangeForm, personId: e.target.value })} required>
+              <option value="">— Elegir —</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Desde
+            <DateInput
+              value={rangeForm.from}
+              required
+              onChange={(v) => setRangeForm((f) => ({ ...f, from: v, to: v && (!f.to || f.to < v) ? v : f.to }))}
+            />
+          </label>
+          <label>
+            Hasta
+            <DateInput value={rangeForm.to} min={rangeForm.from} required onChange={(v) => setRangeForm((f) => ({ ...f, to: v }))} />
+          </label>
+          <label>
+            Modalidad
+            <select
+              value={rangeForm.homeOffice ? "ho" : "office"}
+              onChange={(e) => setRangeForm({ ...rangeForm, homeOffice: e.target.value === "ho" })}
+            >
+              <option value="ho">🏠 Home office</option>
+              <option value="office">🏢 Presencial</option>
+            </select>
+          </label>
+          <label className="span-2">
+            Motivo
+            <input
+              value={rangeForm.note}
+              maxLength={200}
+              placeholder="Ej: Licencia médica, trámite…"
+              onChange={(e) => setRangeForm({ ...rangeForm, note: e.target.value })}
+            />
+          </label>
+          <div className="form-footer span-all">
+            <span className="muted small">Saltea automáticamente fines de semana y feriados.</span>
+            <div className="spacer" />
+            <button type="submit" disabled={busy !== null}>
+              Aplicar rango
+            </button>
+          </div>
+        </form>
+      )}
       {upcomingExceptions.length === 0 ? (
         <p className="muted small">No hay cambios puntuales desde esta semana en adelante.</p>
       ) : (
@@ -742,6 +822,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                 <th>Persona</th>
                 <th>Cambio</th>
                 <th>Motivo</th>
+                <th>Cargado por</th>
                 {isAdmin && <th />}
               </tr>
             </thead>
@@ -752,6 +833,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                   <td>{personName(e.personId)}</td>
                   <td>{e.homeOffice ? "🏠 Home office" : "🏢 Presencial"}</td>
                   <td className="muted">{e.note}</td>
+                  <td className="muted small">{e.updatedBy || "—"}</td>
                   {isAdmin && (
                     <td className="actions">
                       <button className="link" onClick={() => setWeekStart(mondayOf(e.date))}>

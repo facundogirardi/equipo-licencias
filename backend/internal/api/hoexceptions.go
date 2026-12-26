@@ -244,13 +244,89 @@ func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	e, err := s.Store.SaveHOException(r.Context(), model.HOException{
-		PersonID: in.PersonID, Date: in.Date, HomeOffice: in.HomeOffice, Note: in.Note, CreatedAt: time.Now().UTC(),
+		PersonID: in.PersonID, Date: in.Date, HomeOffice: in.HomeOffice, Note: in.Note, UpdatedBy: u.Username, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		internalErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, e)
+}
+
+func (s *Server) saveHOExceptionRange(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PersonID   string `json:"personId"`
+		From       string `json:"from"`
+		To         string `json:"to"`
+		HomeOffice bool   `json:"homeOffice"`
+		Note       string `json:"note"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	from, err1 := time.Parse(time.DateOnly, in.From)
+	to, err2 := time.Parse(time.DateOnly, in.To)
+	if err1 != nil || err2 != nil {
+		writeErr(w, http.StatusBadRequest, "las fechas deben tener formato AAAA-MM-DD")
+		return
+	}
+	if to.Before(from) {
+		writeErr(w, http.StatusBadRequest, "la fecha 'hasta' no puede ser anterior a 'desde'")
+		return
+	}
+	if to.Sub(from) > 60*24*time.Hour {
+		writeErr(w, http.StatusBadRequest, "el rango no puede superar 60 días")
+		return
+	}
+	if len(in.Note) > 200 {
+		writeErr(w, http.StatusBadRequest, "la nota es demasiado larga")
+		return
+	}
+	if _, err := s.Store.GetPerson(r.Context(), in.PersonID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusBadRequest, "la persona no existe")
+			return
+		}
+		internalErr(w, err)
+		return
+	}
+	holidays := map[string]bool{}
+	for y := from.Year(); y <= to.Year(); y++ {
+		for _, h := range s.Holidays.National(r.Context(), y) {
+			holidays[h.Date] = true
+		}
+	}
+	extras, err := s.Store.ListExtraHolidays(r.Context())
+	if err != nil {
+		internalErr(w, err)
+		return
+	}
+	for _, ex := range extras {
+		if ex.Kind != model.DayKindHomeOffice {
+			holidays[ex.Date] = true
+		}
+	}
+	u, _ := userFrom(r.Context())
+	saved := make([]model.HOException, 0)
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		if wd := d.Weekday(); wd == time.Saturday || wd == time.Sunday {
+			continue
+		}
+		dt := d.Format(time.DateOnly)
+		if holidays[dt] {
+			continue
+		}
+		e, err := s.Store.SaveHOException(r.Context(), model.HOException{
+			PersonID: in.PersonID, Date: dt, HomeOffice: in.HomeOffice, Note: in.Note, UpdatedBy: u.Username, CreatedAt: time.Now().UTC(),
+		})
+		if err != nil {
+			internalErr(w, err)
+			return
+		}
+		saved = append(saved, e)
+	}
+	writeJSON(w, http.StatusOK, saved)
 }
 
 func (s *Server) deleteHOException(w http.ResponseWriter, r *http.Request) {
