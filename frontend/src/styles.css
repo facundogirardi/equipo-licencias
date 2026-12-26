@@ -674,6 +674,11 @@ button.secondary.warn-btn { border-color: color-mix(in srgb, var(--leave) 50%, t
 td.rec-cell { font-size: 1rem; }
 td.rec-cell.diff { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary-ring); }
 .rec-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.reason-modal { width: min(440px, 95vw); }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+button.reason-chip { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 0.2rem 0.62rem; font-size: 0.78rem; font-weight: 500; }
+button.reason-chip:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+button.reason-chip.active { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); font-weight: 600; }
 
 /* ---------- home office: detalle semanal ---------- */
 .week-grid { table-layout: fixed; }

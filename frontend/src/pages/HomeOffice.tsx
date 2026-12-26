@@ -24,6 +24,17 @@ const ALERT_WEEK_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 26, 52];
 /** Opciones del máximo de personas presenciales por día (0 = sin límite). */
 const MAX_OFFICE_OPTIONS = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30];
 
+const REASON_PRESETS = ["Licencia médica", "Trámite personal", "Estudio", "Autorizado", "Cambio de día"];
+
+type PendingChange = {
+  person: Person;
+  date: string;
+  toHO: boolean;
+  presencial: number;
+  required: number;
+  isUndo: boolean;
+};
+
 type AnyAlert = WeekAlert | OfficeFullAlert;
 /** Fecha con la que se guarda la aceptación: el lunes (alertas por persona) o el día (oficina llena). */
 const alertDate = (a: AnyAlert) => (a.kind === "oficina-llena" ? a.date : a.monday);
@@ -56,6 +67,8 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showRec, setShowRec] = useState(false);
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
+  const [reasonNote, setReasonNote] = useState("");
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
@@ -117,13 +130,22 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   function clickCell(p: Person, date: string, r: DayResult, presencial: number, required: number) {
     if (!isAdmin || (r.status !== "office" && r.status !== "homeoffice")) return;
     const toHO = r.status === "office";
-    if (toHO && presencial - 1 < required) {
-      const ok = confirm(
-        `${p.name} quedaría con ${presencial - 1} día(s) presencial(es) esa semana (mínimo ${required}).\n¿Querés cargar el cambio igual?`,
-      );
-      if (!ok) return;
+    const isUndo = toHO === baseIsHO(p, date, schedule) && schedule.exceptions.has(exceptionId(p.id, date));
+    if (isUndo) {
+      setDay(p, date, toHO);
+      return;
     }
-    setDay(p, date, toHO);
+    setReasonNote(r.exception?.note ?? "");
+    setPendingChange({ person: p, date, toHO, presencial, required, isUndo });
+  }
+
+  function confirmPendingChange() {
+    if (!pendingChange) return;
+    const { person, date, toHO } = pendingChange;
+    const note = reasonNote.trim();
+    setPendingChange(null);
+    setReasonNote("");
+    setDay(person, date, toHO, note);
   }
 
   const savePerson = (p: Person, changes: Partial<Pick<Person, "homeOfficeDays" | "workMode">>) =>
@@ -753,6 +775,59 @@ export function HomeOfficePage({ data }: { data: AppData }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {pendingChange && (
+        <div className="modal-backdrop" onClick={() => setPendingChange(null)}>
+          <form
+            className="modal reason-modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              confirmPendingChange();
+            }}
+          >
+            <div>
+              <h2>{pendingChange.toHO ? "Pasar a home office" : "Pasar a presencial"}</h2>
+              <p className="muted small">
+                <strong>{pendingChange.person.name}</strong> · {longDay(pendingChange.date)}
+              </p>
+            </div>
+            {pendingChange.toHO && pendingChange.presencial - 1 < pendingChange.required && (
+              <div className="capacity-note" style={{ margin: 0 }}>
+                ⚠ Quedaría con <strong>{pendingChange.presencial - 1}</strong> día(s) presencial(es) esa semana (mínimo {pendingChange.required}).
+              </div>
+            )}
+            <label>
+              Motivo (opcional)
+              <input
+                autoFocus
+                maxLength={200}
+                placeholder="Ej: Licencia médica, trámite, autorizado…"
+                value={reasonNote}
+                onChange={(e) => setReasonNote(e.target.value)}
+              />
+            </label>
+            <div className="reason-chips">
+              {REASON_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`reason-chip${reasonNote === preset ? " active" : ""}`}
+                  onClick={() => setReasonNote(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="secondary" onClick={() => setPendingChange(null)}>
+                Cancelar
+              </button>
+              <button type="submit">Guardar cambio</button>
+            </div>
+          </form>
         </div>
       )}
     </section>
