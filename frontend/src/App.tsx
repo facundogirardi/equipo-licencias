@@ -9,6 +9,7 @@ import { LeavesPage } from "./pages/Leaves";
 import { HomeOfficePage } from "./pages/HomeOffice";
 import { HolidaysPage } from "./pages/Holidays";
 import { TeamPage } from "./pages/Team";
+import { MemberWeekPage } from "./pages/MemberWeek";
 import { UsersPage } from "./pages/Users";
 import type { User } from "./types";
 
@@ -133,7 +134,7 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
             {tab === "licencias" && <LeavesPage data={data} currentUser={user} />}
             {tab === "homeoffice" && <HomeOfficePage data={data} />}
             {tab === "feriados" && <HolidaysPage data={data} />}
-            {tab === "equipo" && <TeamPage data={data} />}
+            {tab === "equipo" && (isAdmin ? <TeamPage data={data} /> : <MemberWeekPage data={data} currentUser={user} />)}
           </div>
         )}
       </main>

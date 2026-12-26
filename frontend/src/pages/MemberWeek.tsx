@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+import { baseIsHO, checkWeek, exceptionId, workModeInfo, type AppData, type DayResult } from "../data";
+import { addDays, currentWorkMonday, formatDate, isoWeekNumber, mondayOf, MONTHS, todayISO, WEEKDAYS } from "../dates";
+import { initials, leaveIcon, personColor } from "../people";
+import type { Person, User } from "../types";
+
+/**
+ * Vista "Equipo" para miembros: tabla semanal simple donde cada persona puede
+ * modificar por excepción sus propios días presenciales y de home office,
+ * respetando su mínimo presencial y el cupo máximo de la oficina.
+ */
+export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUser: User }) {
+  const { people, holidaysByDate, teamHODays, schedule, settings, ensureYears, reloadHOExceptions } = data;
+  const { maxOffice } = settings;
+  const myPersonId = currentUser.personId || "";
+  const today = todayISO();
+  const thisMonday = currentWorkMonday(today);
+  const [weekStart, setWeekStart] = useState(thisMonday);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const ids = useMemo(() => people.map((p) => p.id), [people]);
+  const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
+
+  useEffect(() => {
+    ensureYears(Number(weekStart.slice(0, 4)), Number(addDays(weekStart, 4).slice(0, 4)));
+  }, [weekStart, ensureYears]);
+
+  // tu fila primero, después el resto del equipo
+  const orderedPeople = useMemo(
+    () => [...people].sort((a, b) => Number(b.id === myPersonId) - Number(a.id === myPersonId)),
+    [people, myPersonId],
+  );
+  const weekChecks = useMemo(() => orderedPeople.map((p) => checkWeek(p, weekStart, schedule)), [orderedPeople, weekStart, schedule]);
+  const officeCounts = useMemo(
+    () => weekDays.map((_, i) => weekChecks.filter((c) => c.days[i].r.status === "office").length),
+    [weekChecks, weekDays],
+  );
+
+  async function toggleDay(p: Person, date: string, dayIdx: number, r: DayResult, presencial: number, required: number) {
+    if (p.id !== myPersonId) return;
+    if (r.status !== "office" && r.status !== "homeoffice") return;
+    if (r.teamHO && !r.exception) return;
+
+    const toHO = r.status === "office";
+    setError(null);
+
+    if (!toHO && maxOffice > 0 && officeCounts[dayIdx] >= maxOffice) {
+      setError(`No hay lugar disponible en la oficina el ${WEEKDAYS[dayIdx].long.toLowerCase()} ${formatDate(date).slice(0, 5)} (máximo ${maxOffice}).`);
+      return;
+    }
+    if (toHO && presencial - 1 < required) {
+      setError(`Tenés que cumplir al menos ${required} día${required === 1 ? "" : "s"} presencial${required === 1 ? "" : "es"} esa semana.`);
+      return;
+    }
+
+    setBusy(`${p.id}_${date}`);
+    try {
+      if (toHO === baseIsHO(p, date, schedule)) {
+        if (schedule.exceptions.has(exceptionId(p.id, date))) {
+          await api.deleteHOException(exceptionId(p.id, date));
+        }
+      } else {
+        await api.saveHOException({ personId: p.id, date, homeOffice: toHO, note: "Cambio del usuario" });
+      }
+      await reloadHOExceptions();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section>
+      <div className="page-head">
+        <div>
+          <h1>Equipo</h1>
+          <p className="muted">
+            Tocá tus días para cambiarlos <strong>por excepción</strong> en esta semana (🏢 ↔ 🏠). Respeta tu mínimo presencial
+            {maxOffice > 0 ? ` y el máximo de ${maxOffice} lugares en la oficina` : ""}.
+          </p>
+        </div>
+      </div>
+
+      {!myPersonId && (
+        <div className="readonly-notice">
+          Tu usuario todavía no está vinculado a ninguna persona del equipo. Pedile a un administrador que lo vincule para poder modificar tus días.
+        </div>
+      )}
+
+      {error && <div className="alert">⚠ {error}</div>}
+
+      <div className="section-head">
+        <h2>
+          <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>
+          {formatDate(weekDays[0].date)} al {formatDate(weekDays[4].date)}
+          {weekStart === thisMonday && (
+            <span className="pill pill-now">{mondayOf(today) === thisMonday ? "esta semana" : "próxima semana"}</span>
+          )}
+        </h2>
+        <div className="toolbar-actions">
+          <button className="secondary" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Semana anterior">
+            ‹ Anterior
+          </button>
+          {weekStart !== thisMonday && <button onClick={() => setWeekStart(thisMonday)}>Esta semana</button>}
+          <button className="secondary" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Semana siguiente">
+            Siguiente ›
+          </button>
+        </div>
+      </div>
+
+      <div className="table-wrap">
+        <table className="week-grid">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              {weekDays.map((d) => {
+                const hol = holidaysByDate.get(d.date);
+                const teamHO = teamHODays.get(d.date);
+                return (
+                  <th key={d.date} className={`day-th${d.date === today ? " today" : ""}${hol ? " hol" : ""}${teamHO && !hol ? " teamho" : ""}`}>
+                    <div className="day-th-wd">{d.long}</div>
+                    <div className="day-th-num">
+                      {Number(d.date.slice(8))} <span>{MONTHS[Number(d.date.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}</span>
+                    </div>
+                    {hol && <div className="th-tag th-hol">🎉 {hol[0].name}</div>}
+                    {teamHO && !hol && <div className="th-tag th-teamho">🏠 {teamHO.name}</div>}
+                  </th>
+                );
+              })}
+              <th className="center">Presencial</th>
+            </tr>
+          </thead>
+          <tbody>
+            {weekChecks.map(({ person: p, days, presencial, required }) => {
+              const isMe = p.id === myPersonId;
+              return (
+                <tr key={p.id} className={isMe ? "is-me-row" : undefined}>
+                  <td>
+                    <div className="person-cell">
+                      <span className="avatar avatar-sm" style={{ background: personColor(p.id, ids) }}>
+                        {initials(p.name)}
+                      </span>
+                      <div>
+                        <div>
+                          {p.name} {isMe && <span className="me-tag">Vos</span>}
+                        </div>
+                        {p.workMode !== "estandar" && <div className="mode-tag">{workModeInfo(p).short}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  {days.map(({ date, r }, i) => {
+                    const isFull = maxOffice > 0 && officeCounts[i] >= maxOffice;
+                    const canClick =
+                      isMe &&
+                      (r.status === "office" || r.status === "homeoffice") &&
+                      !(r.teamHO && !r.exception);
+                    const blockedByCap = canClick && r.status === "homeoffice" && isFull;
+                    return (
+                      <td key={date} className="tile-cell">
+                        <button
+                          className={`tile tile-${r.status}${r.exception ? " tile-exc" : ""}${r.teamHO ? " tile-teamho" : ""}`}
+                          disabled={!canClick || busy !== null}
+                          onClick={() => toggleDay(p, date, i, r, presencial, required)}
+                          title={
+                            blockedByCap
+                              ? `Oficina llena (${officeCounts[i]}/${maxOffice})`
+                              : r.exception
+                                ? `Cambio puntual (le tocaba ${baseIsHO(p, date, schedule) ? "home office" : "oficina"})`
+                                : r.teamHO
+                                  ? `Home office general: ${r.teamHO.name}`
+                                  : isMe && canClick
+                                    ? r.status === "office"
+                                      ? "Clic para pasar a home office"
+                                      : "Clic para pasar a presencial"
+                                    : undefined
+                          }
+                        >
+                          {r.status === "office" && "🏢 Oficina"}
+                          {r.status === "homeoffice" && (r.teamHO ? "🏠 Home · general" : "🏠 Home")}
+                          {r.status === "holiday" && "🎉 Feriado"}
+                          {r.status === "leave" && `${leaveIcon(r.leave!.type)} ${r.leave!.type}`}
+                          {r.exception && <span className="exc-mark">✎</span>}
+                        </button>
+                      </td>
+                    );
+                  })}
+                  <td className="center">
+                    <span className={`presencial ${presencial >= required ? "ok" : "bad"}`}>
+                      {presencial}/{required} {presencial >= required ? "✓" : "⚠"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="muted small">En la oficina {maxOffice > 0 && `(máx. ${maxOffice})`}</td>
+              {weekDays.map((d, i) => {
+                const count = officeCounts[i];
+                const full = maxOffice > 0 && count >= maxOffice;
+                const over = maxOffice > 0 && count > maxOffice;
+                return (
+                  <td key={d.date} className={`center small${over ? " over" : full ? " at-max" : ""}`}>
+                    {holidaysByDate.has(d.date) ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      <>
+                        🏢 <strong>{count}</strong>
+                        {maxOffice > 0 && <span className="muted">/{maxOffice}</span>}
+                      </>
+                    )}
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}

@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +22,186 @@ func (s *Server) listHOExceptions(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Date < list[j].Date })
 	writeJSON(w, http.StatusOK, list)
+}
+
+func isoWeekdayOf(t time.Time) int {
+	if wd := int(t.Weekday()); wd == 0 {
+		return 7
+	} else {
+		return wd
+	}
+}
+
+func effectiveHODaysOf(p model.Person) []int {
+	if p.WorkMode == model.WorkModeRemote {
+		return []int{1, 2, 3, 4, 5}
+	}
+	return p.HomeOfficeDays
+}
+
+func minPresencialOf(p model.Person) int {
+	switch p.WorkMode {
+	case model.WorkModeOneDay:
+		return 1
+	case model.WorkModeRemote:
+		return 0
+	default:
+		return 2
+	}
+}
+
+// validateMemberException verifica cupo máximo y mínimo presencial para cambios de un miembro.
+func (s *Server) validateMemberException(ctx context.Context, personID, date string, newHO bool) (int, error) {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return http.StatusBadRequest, errors.New("fecha inválida")
+	}
+	people, err := s.Store.ListPeople(ctx)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	leaves, err := s.Store.ListLeaves(ctx)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	extras, err := s.Store.ListExtraHolidays(ctx)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	exceptions, err := s.Store.ListHOExceptions(ctx)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	settings, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	maxOffice := 0
+	if settings.MaxOffice != nil {
+		maxOffice = *settings.MaxOffice
+	}
+
+	holidays := map[string]bool{}
+	teamHO := map[string]bool{}
+	for _, h := range s.Holidays.National(ctx, d.Year()) {
+		holidays[h.Date] = true
+	}
+	for _, e := range extras {
+		if e.Kind == model.DayKindHomeOffice {
+			teamHO[e.Date] = true
+		} else {
+			holidays[e.Date] = true
+		}
+	}
+	if holidays[date] {
+		return http.StatusBadRequest, errors.New("no se puede cambiar un día feriado")
+	}
+
+	excMap := map[string]bool{}
+	for _, e := range exceptions {
+		excMap[model.HOExceptionID(e.PersonID, e.Date)] = e.HomeOffice
+	}
+	// aplicamos el cambio propuesto en memoria
+	excMap[model.HOExceptionID(personID, date)] = newHO
+
+	hasLeave := func(pid, dt string) bool {
+		for _, l := range leaves {
+			if l.PersonID == pid && l.From <= dt && dt <= l.To {
+				return true
+			}
+		}
+		return false
+	}
+	isHO := func(p model.Person, dt string) (string, bool) {
+		if holidays[dt] {
+			return "holiday", false
+		}
+		if hasLeave(p.ID, dt) {
+			return "leave", false
+		}
+		dtTime, _ := time.Parse(time.DateOnly, dt)
+		patternHO := slices.Contains(effectiveHODaysOf(p), isoWeekdayOf(dtTime))
+		if ho, ok := excMap[model.HOExceptionID(p.ID, dt)]; ok {
+			if ho {
+				return "homeoffice", patternHO
+			}
+			return "office", patternHO
+		}
+		if teamHO[dt] {
+			return "homeoffice", patternHO
+		}
+		if patternHO {
+			return "homeoffice", patternHO
+		}
+		return "office", patternHO
+	}
+
+	var me model.Person
+	found := false
+	for _, p := range people {
+		if p.ID == personID {
+			me = p
+			found = true
+			break
+		}
+	}
+	if !found {
+		return http.StatusBadRequest, errors.New("la persona no existe")
+	}
+	if hasLeave(personID, date) {
+		return http.StatusBadRequest, errors.New("no se puede cambiar un día en que estás de licencia")
+	}
+
+	// 1) Validar cupo máximo de la oficina al pasar a presencial
+	if !newHO && maxOffice > 0 {
+		officeCount := 0
+		for _, p := range people {
+			if p.Inactive {
+				continue
+			}
+			if st, _ := isHO(p, date); st == "office" {
+				officeCount++
+			}
+		}
+		if officeCount > maxOffice {
+			return http.StatusBadRequest, fmt.Errorf("no hay lugar disponible en la oficina ese día (máximo %d)", maxOffice)
+		}
+	}
+
+	// 2) Validar mínimo presencial semanal al pasar a home office
+	if newHO {
+		monday := d.AddDate(0, 0, 1-isoWeekdayOf(d))
+		presencial := 0
+		possibleOffice := 0
+		lostOfficeDay := false
+		for i := 0; i < 5; i++ {
+			dt := monday.AddDate(0, 0, i).Format(time.DateOnly)
+			st, patternHO := isHO(me, dt)
+			if st == "office" || st == "homeoffice" {
+				if st == "office" {
+					presencial++
+				}
+				if !teamHO[dt] {
+					possibleOffice++
+				}
+				if teamHO[dt] && !patternHO {
+					lostOfficeDay = true
+				}
+			}
+		}
+		minReq := minPresencialOf(me)
+		if lostOfficeDay && minReq > 1 {
+			minReq = 1
+		}
+		if minReq > possibleOffice {
+			minReq = possibleOffice
+		}
+		if presencial < minReq {
+			return http.StatusBadRequest, fmt.Errorf("tenés que cumplir al menos %d día(s) presencial(es) esa semana", minReq)
+		}
+	}
+
+	return 0, nil
 }
 
 func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +236,21 @@ func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 		internalErr(w, err)
 		return
 	}
+	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin {
+		if u.PersonID == "" {
+			writeErr(w, http.StatusForbidden, "tu usuario no está vinculado a ninguna persona del equipo")
+			return
+		}
+		if in.PersonID != u.PersonID {
+			writeErr(w, http.StatusForbidden, "solo podés modificar tus propios días")
+			return
+		}
+		if code, err := s.validateMemberException(r.Context(), in.PersonID, in.Date, in.HomeOffice); err != nil {
+			writeErr(w, code, err.Error())
+			return
+		}
+	}
 	e, err := s.Store.SaveHOException(r.Context(), model.HOException{
 		PersonID: in.PersonID, Date: in.Date, HomeOffice: in.HomeOffice, Note: in.Note, CreatedAt: time.Now().UTC(),
 	})
@@ -64,7 +262,40 @@ func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteHOException(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteHOException(r.Context(), r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin {
+		if u.PersonID == "" {
+			writeErr(w, http.StatusForbidden, "tu usuario no está vinculado a ninguna persona del equipo")
+			return
+		}
+		list, err := s.Store.ListHOExceptions(r.Context())
+		if err != nil {
+			internalErr(w, err)
+			return
+		}
+		var target *model.HOException
+		for i := range list {
+			if list[i].ID == id {
+				target = &list[i]
+				break
+			}
+		}
+		if target == nil {
+			writeErr(w, http.StatusNotFound, "no encontrado")
+			return
+		}
+		if target.PersonID != u.PersonID {
+			writeErr(w, http.StatusForbidden, "solo podés modificar tus propios días")
+			return
+		}
+		// al borrar la excepción vuelve a su patrón o HO general: validamos ese estado
+		if code, err := s.validateMemberException(r.Context(), target.PersonID, target.Date, !target.HomeOffice); err != nil {
+			writeErr(w, code, err.Error())
+			return
+		}
+	}
+	if err := s.Store.DeleteHOException(r.Context(), id); err != nil {
 		storeErr(w, err)
 		return
 	}

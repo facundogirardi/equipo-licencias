@@ -68,8 +68,8 @@ func (s *Server) Handler(staticDir string) http.Handler {
 	mux.HandleFunc("DELETE /api/alert-acks/{id}", s.adminOnly(s.deleteAlertAck))
 
 	mux.HandleFunc("GET /api/ho-exceptions", s.listHOExceptions)
-	mux.HandleFunc("PUT /api/ho-exceptions", s.adminOnly(s.saveHOException))
-	mux.HandleFunc("DELETE /api/ho-exceptions/{id}", s.adminOnly(s.deleteHOException))
+	mux.HandleFunc("PUT /api/ho-exceptions", s.saveHOException)
+	mux.HandleFunc("DELETE /api/ho-exceptions/{id}", s.deleteHOException)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeErr(w, http.StatusNotFound, "ruta inexistente") })
 
