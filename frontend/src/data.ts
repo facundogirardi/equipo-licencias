@@ -245,8 +245,10 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
   const possibleOffice = working.filter((d) => !d.r.teamHO).length;
   // si un HO general cae en uno de sus días presenciales, esa semana alcanza con 1 día en la oficina
   const lostOfficeDay = days.some((d) => d.r.teamHO && !d.r.patternHO);
+  // cada licencia en un día presencial se descuenta del mínimo (no hace falta recuperarlo)
+  const leaveOfficeDays = days.filter((d) => d.r.status === "leave" && !d.r.patternHO).length;
   const min = lostOfficeDay ? Math.min(minPresencial(person), 1) : minPresencial(person);
-  const required = Math.min(min, possibleOffice);
+  const required = Math.max(0, Math.min(min - leaveOfficeDays, possibleOffice));
   const alerts: WeekAlert[] = [];
 
   if (presencial < required) {
