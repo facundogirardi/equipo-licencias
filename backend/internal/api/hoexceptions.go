@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -275,8 +276,9 @@ func (s *Server) saveHOExceptionRange(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "la fecha 'hasta' no puede ser anterior a 'desde'")
 		return
 	}
-	if to.Sub(from) > 60*24*time.Hour {
-		writeErr(w, http.StatusBadRequest, "el rango no puede superar 60 días")
+	if to.Sub(from) > 366*24*time.Hour {
+		slog.Warn("ho-exceptions/range rechazado: supera 366 días", "from", in.From, "to", in.To)
+		writeErr(w, http.StatusBadRequest, "el rango no puede superar un año (366 días)")
 		return
 	}
 	if len(in.Note) > 200 {

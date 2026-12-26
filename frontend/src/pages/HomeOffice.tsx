@@ -68,6 +68,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [weekStart, setWeekStart] = useState(thisMonday);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [showRec, setShowRec] = useState(false);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [reasonNote, setReasonNote] = useState("");
@@ -112,7 +113,9 @@ export function HomeOfficePage({ data }: { data: AppData }) {
     try {
       await fn();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      toast(msg, "error");
     } finally {
       setBusy(null);
     }
@@ -153,29 +156,42 @@ export function HomeOfficePage({ data }: { data: AppData }) {
 
   function submitRange(e: FormEvent) {
     e.preventDefault();
+    setRangeError(null);
     if (!rangeForm.personId || !rangeForm.from || !rangeForm.to) {
-      setError("Completá persona, fecha desde y hasta.");
+      const msg = "Completá persona, fecha desde y hasta.";
+      setRangeError(msg);
+      toast(msg, "error");
       return;
     }
     if (rangeForm.to < rangeForm.from) {
-      setError("La fecha 'hasta' no puede ser anterior a 'desde'.");
+      const msg = "La fecha 'hasta' no puede ser anterior a 'desde'.";
+      setRangeError(msg);
+      toast(msg, "error");
       return;
     }
     run("range", async () => {
-      const saved = await api.saveHOExceptionRange({
-        personId: rangeForm.personId,
-        from: rangeForm.from,
-        to: rangeForm.to,
-        homeOffice: rangeForm.homeOffice,
-        note: rangeForm.note.trim(),
-      });
-      await reloadHOExceptions();
-      if (saved.length === 0) {
-        toast("No hay días hábiles en ese rango (son fines de semana o feriados).", "error");
-        return;
+      try {
+        const saved = await api.saveHOExceptionRange({
+          personId: rangeForm.personId,
+          from: rangeForm.from,
+          to: rangeForm.to,
+          homeOffice: rangeForm.homeOffice,
+          note: rangeForm.note.trim(),
+        });
+        await reloadHOExceptions();
+        if (saved.length === 0) {
+          const msg = "No hay días hábiles en ese rango (son fines de semana o feriados).";
+          setRangeError(msg);
+          toast(msg, "error");
+          return;
+        }
+        setWeekStart(mondayOf(saved[0].date));
+        toast(`Se guardaron ${saved.length} día(s) hábil(es)`, "ok");
+      } catch (err) {
+        const msg = (err as Error).message;
+        setRangeError(msg);
+        throw err;
       }
-      setWeekStart(mondayOf(saved[0].date));
-      toast(`Se guardaron ${saved.length} día(s) hábil(es)`, "ok");
     });
   }
 
@@ -807,6 +823,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
               onChange={(e) => setRangeForm({ ...rangeForm, note: e.target.value })}
             />
           </label>
+          {rangeError && <div className="alert span-all" style={{ margin: 0 }}>⚠ {rangeError}</div>}
           <div className="form-footer span-all">
             <span className="muted small">Saltea automáticamente fines de semana y feriados.</span>
             <div className="spacer" />
