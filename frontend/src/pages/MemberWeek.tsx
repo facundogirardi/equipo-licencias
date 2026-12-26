@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { toast } from "../components/Toast";
-import { baseIsHO, checkWeek, exceptionId, workModeInfo, type AppData, type DayResult } from "../data";
+import { baseIsHO, checkWeek, effectiveHODays, exceptionId, workModeInfo, type AppData, type DayResult } from "../data";
 import { addDays, currentWorkMonday, formatDate, isoWeekNumber, mondayOf, MONTHS, todayISO, WEEKDAYS } from "../dates";
 import { initials, leaveIcon, personColor } from "../people";
 import type { Person, User } from "../types";
@@ -227,6 +227,70 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
               <td />
             </tr>
           </tfoot>
+        </table>
+      </div>
+
+      {/* ---------------- cuadro de días fijos reales ---------------- */}
+      <div className="section-head">
+        <h2>Días fijos (habituales)</h2>
+      </div>
+      <p className="muted small hint">
+        El esquema real de todas las semanas, sin contar los cambios puntuales de arriba.
+      </p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Modalidad</th>
+              <th>Presencial (fijo)</th>
+              <th>Home office (fijo)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orderedPeople.map((p) => {
+              const hoDays = effectiveHODays(p);
+              const officeDays = WEEKDAYS.filter((w) => !hoDays.includes(w.n));
+              const fixedHO = WEEKDAYS.filter((w) => hoDays.includes(w.n));
+              return (
+                <tr key={p.id}>
+                  <td>
+                    <div className="person-cell">
+                      <span className="avatar avatar-sm" style={{ background: personColor(p.id, ids) }}>
+                        {initials(p.name)}
+                      </span>
+                      {p.name}
+                    </div>
+                  </td>
+                  <td>
+                    <span className={`pill pill-mode-${p.workMode}`}>{workModeInfo(p).short}</span>
+                  </td>
+                  <td>
+                    {officeDays.length === 0 ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      officeDays.map((w) => (
+                        <span key={w.n} className="pill pill-office">
+                          {w.short}
+                        </span>
+                      ))
+                    )}
+                  </td>
+                  <td>
+                    {fixedHO.length === 0 ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      fixedHO.map((w) => (
+                        <span key={w.n} className="pill pill-mode-remoto">
+                          {w.short}
+                        </span>
+                      ))
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
         </table>
       </div>
     </section>

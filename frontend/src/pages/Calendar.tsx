@@ -110,6 +110,19 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
 
   const sel = info(selected);
 
+  // excepciones cargadas por miembros visibles en la semana/mes actual
+  const visibleDateSet = useMemo(() => new Set(view === "semana" ? weekDays : days), [view, weekDays, days]);
+  const memberChanges = useMemo(
+    () =>
+      data.hoExceptions.filter(
+        (e) =>
+          e.note === "Cambio puntual" &&
+          visibleDateSet.has(e.date) &&
+          people.some((p) => p.id === e.personId),
+      ),
+    [data.hoExceptions, visibleDateSet, people],
+  );
+
   return (
     <section>
       <div className="cal-toolbar">
@@ -202,6 +215,21 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
 
       {people.length === 0 && (
         <p className="muted">Todavía no hay personas cargadas. El administrador las agrega en la pestaña <a href="#equipo">Equipo</a>.</p>
+      )}
+
+      {!data.isAdmin && memberChanges.length > 0 && (
+        <div className="capacity-note member-changes-banner">
+          ✎ Esta {view === "semana" ? "semana" : "mes"} tiene{" "}
+          <strong>{memberChanges.length}</strong> cambio{memberChanges.length === 1 ? "" : "s"} puntual{memberChanges.length === 1 ? "" : "es"} cargado{memberChanges.length === 1 ? "" : "s"} por miembros:{" "}
+          {memberChanges
+            .slice(0, 6)
+            .map(
+              (e) =>
+                `${firstName(data.personName(e.personId))} (${WEEKDAY_NAMES[isoWeekday(e.date)].slice(0, 3)} ${e.date.slice(8)}/${e.date.slice(5, 7)} → ${e.homeOffice ? "Home" : "Ofi"})`,
+            )
+            .join(", ")}
+          {memberChanges.length > 6 && ` y ${memberChanges.length - 6} más`}.
+        </div>
       )}
 
       {view === "semana" && (

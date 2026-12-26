@@ -4,10 +4,11 @@ import { useAppData } from "./data";
 import { ChangePasswordForm, LoginPage } from "./components/Auth";
 import { UserMenu } from "./components/UserMenu";
 import { ToastHost } from "./components/Toast";
-import { IconCalendar, IconHoliday, IconHome, IconLeave, IconShield, IconTeam } from "./components/Icons";
+import { IconCalendar, IconClock, IconHoliday, IconHome, IconLeave, IconShield, IconTeam } from "./components/Icons";
 import { CalendarPage } from "./pages/Calendar";
 import { LeavesPage } from "./pages/Leaves";
 import { HomeOfficePage } from "./pages/HomeOffice";
+import { OwedDaysPage } from "./pages/OwedDays";
 import { HolidaysPage } from "./pages/Holidays";
 import { TeamPage } from "./pages/Team";
 import { MemberWeekPage } from "./pages/MemberWeek";
@@ -15,10 +16,11 @@ import { UsersPage } from "./pages/Users";
 import type { User } from "./types";
 
 // adminOnly: la pestaña solo aparece para los administradores
-const TABS: { id: "calendario" | "licencias" | "homeoffice" | "feriados" | "equipo" | "usuarios"; label: string; icon: ReactNode; adminOnly: boolean }[] = [
+const TABS: { id: "calendario" | "licencias" | "homeoffice" | "deben" | "feriados" | "equipo" | "usuarios"; label: string; icon: ReactNode; adminOnly: boolean }[] = [
   { id: "calendario", label: "Calendario", icon: <IconCalendar width={17} height={17} />, adminOnly: false },
   { id: "licencias", label: "Licencias", icon: <IconLeave width={17} height={17} />, adminOnly: false },
   { id: "homeoffice", label: "Home Office", icon: <IconHome width={17} height={17} />, adminOnly: true },
+  { id: "deben", label: "Deben días", icon: <IconClock width={17} height={17} />, adminOnly: true },
   { id: "feriados", label: "Feriados", icon: <IconHoliday width={17} height={17} />, adminOnly: true },
   { id: "equipo", label: "Equipo", icon: <IconTeam width={17} height={17} />, adminOnly: false },
   { id: "usuarios", label: "Usuarios", icon: <IconShield width={17} height={17} />, adminOnly: true },
@@ -139,6 +141,7 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
             {tab === "calendario" && <CalendarPage data={data} currentUser={user} />}
             {tab === "licencias" && <LeavesPage data={data} currentUser={user} />}
             {tab === "homeoffice" && <HomeOfficePage data={data} />}
+            {tab === "deben" && <OwedDaysPage data={data} />}
             {tab === "feriados" && <HolidaysPage data={data} />}
             {tab === "equipo" && (isAdmin ? <TeamPage data={data} /> : <MemberWeekPage data={data} currentUser={user} />)}
           </div>
