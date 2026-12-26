@@ -60,3 +60,19 @@ export const MONTHS = [
 export function mondayOf(s: string): string {
   return addDays(s, 1 - isoWeekday(s));
 }
+
+/** Número de semana ISO (1–53) de la fecha dada. */
+export function isoWeekNumber(s: string): number {
+  const d = fromISO(s);
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  return Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
+
+/** Lunes de la semana laboral vigente: de lunes a viernes es esta semana; sábado y domingo, la que viene. */
+export function currentWorkMonday(s: string): string {
+  const m = mondayOf(s);
+  return isWeekend(s) ? addDays(m, 7) : m;
+}

@@ -14,7 +14,7 @@ import {
   type OfficeFullAlert,
   type WeekAlert,
 } from "../data";
-import { addDays, formatDate, isoWeekday, mondayOf, MONTHS, todayISO, WEEKDAY_NAMES, WEEKDAYS } from "../dates";
+import { addDays, currentWorkMonday, formatDate, isoWeekday, isoWeekNumber, mondayOf, MONTHS, todayISO, WEEKDAY_NAMES, WEEKDAYS } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import { patternLoads, recommend } from "../recommend";
 import { WORK_MODES, type Person, type WorkMode } from "../types";
@@ -51,7 +51,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   } = data;
   const { alertWeeks, maxOffice } = settings;
   const today = todayISO();
-  const thisMonday = mondayOf(today);
+  const thisMonday = currentWorkMonday(today);
   const [weekStart, setWeekStart] = useState(thisMonday);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +81,9 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         acc.push(...c.accepted);
       }
       for (let i = 0; i < 5; i++) {
-        const r = checkOfficeFull(addDays(monday, i), people, schedule, maxOffice);
+        const day = addDays(monday, i);
+        if (day < today) continue;
+        const r = checkOfficeFull(day, people, schedule, maxOffice);
         if (r.alert) (r.accepted ? acc : up).push(r.alert);
       }
     }
@@ -165,8 +167,8 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   /** Texto corto de una alerta, para la lista de permitidas. */
   const alertSummary = (a: AnyAlert) =>
     a.kind === "oficina-llena"
-      ? `🏢 ${longDay(a.date)}: ${a.office.length} personas en la oficina (máximo ${a.max})`
-      : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana del ${formatDate(a.monday)} (mínimo ${a.required})`;
+      ? `🏢 ${longDay(a.date)} (Sem. ${isoWeekNumber(a.date)}): ${a.office.length} personas en la oficina (máximo ${a.max})`
+      : `⚠ ${a.person.name} va ${a.presencial} día(s) la semana ${isoWeekNumber(a.monday)} (del ${formatDate(a.monday)}, mínimo ${a.required})`;
 
   // cupo de la oficina con los días fijos, y configuración recomendada
   const fixedLoads = useMemo(() => patternLoads(people), [people]);
@@ -263,8 +265,8 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                   {alert.kind === "pocos-presenciales" && (
                     <>
                       <div>
-                        ⚠ <strong>{alert.person.name}</strong> va <strong>{alert.presencial}</strong> día(s) a la oficina la semana del{" "}
-                        {formatDate(alert.monday)} (mínimo {alert.required}).
+                        ⚠ <strong>{alert.person.name}</strong> va <strong>{alert.presencial}</strong> día(s) a la oficina la{" "}
+                        <strong>semana {isoWeekNumber(alert.monday)}</strong> (del {formatDate(alert.monday)}, mínimo {alert.required}).
                       </div>
                       <div className="alert-actions">
                         {alert.hoDays.length > 0 && <span className="muted small">Pasar a presencial:</span>}
@@ -338,8 +340,9 @@ export function HomeOfficePage({ data }: { data: AppData }) {
       {/* ---------------- detalle semanal ---------------- */}
       <div className="section-head">
         <h2>
+          <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>
           Semana del {formatDate(weekDays[0].date)} al {formatDate(weekDays[4].date)}
-          {weekStart === thisMonday && <span className="pill pill-now">esta semana</span>}
+          {weekStart === thisMonday && <span className="pill pill-now">{mondayOf(today) === thisMonday ? "esta semana" : "próxima semana"}</span>}
         </h2>
         <div className="toolbar-actions">
           <button className="secondary" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Semana anterior">

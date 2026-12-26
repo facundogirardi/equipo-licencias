@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dayStatus, type AppData } from "../data";
-import { addDays, eachDay, formatDate, isoWeekday, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
+import { addDays, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import { IconChevronLeft, IconChevronRight, IconHoliday, IconHome, IconLeave, IconOffice } from "../components/Icons";
 import type { Leave, Person } from "../types";
@@ -116,7 +116,11 @@ export function CalendarPage({ data }: { data: AppData }) {
           </button>
           {view === "semana" ? (
             <h1 className="week-title">
-              <span className="muted-strong small-title">Semana</span> {weekTitle(weekStart)}
+              <span className="week-title-meta">
+                <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>
+                <span className="muted-strong small-title">Semana</span>
+              </span>
+              {weekTitle(weekStart)}
             </h1>
           ) : (
             <h1>
@@ -213,9 +217,23 @@ export function CalendarPage({ data }: { data: AppData }) {
             return (
               <div key={date} className={cls}>
                 <div className="wk-head">
-                  <span className="wk-wd">{WEEKDAY_NAMES[isoWeekday(date)].slice(0, weekend ? 3 : 20)}</span>
-                  <span className="wk-num">{Number(date.slice(8))}</span>
-                  {!weekend && <span className="wk-month">{shortMonth(date)}</span>}
+                  <div className="wk-head-top">
+                    <span className="wk-wd">{WEEKDAY_NAMES[isoWeekday(date)].slice(0, weekend ? 3 : 20)}</span>
+                    {date === today && !weekend && <span className="wk-today-badge">Hoy</span>}
+                  </div>
+                  <div className="wk-head-date">
+                    <span className="wk-num">{Number(date.slice(8))}</span>
+                    {!weekend && <span className="wk-month">{shortMonth(date)}</span>}
+                  </div>
+                  {!weekend && !isHol && d.office.length + d.ho.length > 0 && (
+                    <div
+                      className="occupancy wk-occ"
+                      title={`Oficina: ${d.office.length} · Home office: ${d.ho.length}`}
+                    >
+                      <span className="occ-office" style={{ flexGrow: d.office.length }} />
+                      <span className="occ-ho" style={{ flexGrow: d.ho.length }} />
+                    </div>
+                  )}
                 </div>
                 {d.holidays.map((h) => (
                   <div key={h.name} className="holiday-ribbon wrap" title={h.name}>
@@ -230,7 +248,7 @@ export function CalendarPage({ data }: { data: AppData }) {
                 {!weekend && !isHol && (
                   <div className="wk-body">
                     {d.leave.length > 0 && (
-                      <WeekGroup icon="🌴" title="Licencia" count={d.leave.length}>
+                      <WeekGroup kind="leave" icon="🌴" title="Licencia" count={d.leave.length}>
                         {d.leave.map(({ person, leave }) => (
                           <li key={person.id} title={`${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}>
                             <Avatar person={person} color={color(person)} />
@@ -240,7 +258,7 @@ export function CalendarPage({ data }: { data: AppData }) {
                         ))}
                       </WeekGroup>
                     )}
-                    <WeekGroup icon="🏢" title="Oficina" count={d.office.length} extra={maxOffice > 0 ? `/${maxOffice}` : undefined} over={over}>
+                    <WeekGroup kind="office" icon="🏢" title="Oficina" count={d.office.length} extra={maxOffice > 0 ? `/${maxOffice}` : undefined} over={over}>
                       {d.office.map((p) => (
                         <li key={p.id}>
                           <Avatar person={p} color={color(p)} />
@@ -248,7 +266,7 @@ export function CalendarPage({ data }: { data: AppData }) {
                         </li>
                       ))}
                     </WeekGroup>
-                    <WeekGroup icon="🏠" title="Home" count={d.ho.length}>
+                    <WeekGroup kind="ho" icon="🏠" title="Home" count={d.ho.length}>
                       {d.ho.map((p) => (
                         <li key={p.id}>
                           <Avatar person={p} color={color(p)} />
@@ -291,8 +309,31 @@ export function CalendarPage({ data }: { data: AppData }) {
             return (
               <button key={date} className={cls} onClick={() => setSelected(date)} aria-label={formatDate(date)}>
                 <div className="cal-day-top">
-                  <span className="cal-num">{Number(date.slice(8))}</span>
-                  {d.ho.length > 0 && <span className="ho-count" title={`${d.ho.length} en home office`}>🏠 {d.ho.length}</span>}
+                  <div className="cal-day-left">
+                    <span className="cal-num">{Number(date.slice(8))}</span>
+                    {wd === 1 && (
+                      <span className="cal-week-num" title={`Semana ${isoWeekNumber(date)}`}>
+                        S{isoWeekNumber(date)}
+                      </span>
+                    )}
+                  </div>
+                  {!isWeekend(date) && !isHol && d.office.length + d.ho.length > 0 && (
+                    <div className="cal-counts">
+                      {d.office.length > 0 && (
+                        <span
+                          className={`mini-count mini-office${maxOffice > 0 && d.office.length > maxOffice ? " over" : ""}`}
+                          title={`${d.office.length} en la oficina`}
+                        >
+                          Ofi {d.office.length}
+                        </span>
+                      )}
+                      {d.ho.length > 0 && (
+                        <span className="mini-count mini-ho" title={`${d.ho.length} en home office`}>
+                          HO {d.ho.length}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {d.holidays.map((h) => (
                   <div key={h.name} className="holiday-ribbon" title={h.name}>
@@ -397,6 +438,14 @@ export function CalendarPage({ data }: { data: AppData }) {
       </div>
       )}
 
+      <div className="cal-legend-bar" aria-label="Referencias del calendario">
+        <span className="legend-dot"><i className="dot dot-office" /> Oficina</span>
+        <span className="legend-dot"><i className="dot dot-ho" /> Home office</span>
+        <span className="legend-dot"><i className="dot dot-leave" /> Licencia</span>
+        <span className="legend-dot"><i className="dot dot-holiday" /> Feriado</span>
+        <span className="legend-dot"><i className="dot dot-teamho" /> HO general</span>
+      </div>
+
       {people.length > 0 && (
         <div className="team-legend">
           {people.map((p) => (
@@ -415,11 +464,11 @@ export function CalendarPage({ data }: { data: AppData }) {
   );
 }
 
-function WeekGroup({ icon, title, count, extra, over, children }: { icon: string; title: string; count: number; extra?: string; over?: boolean; children: ReactNode[] }) {
+function WeekGroup({ kind, icon, title, count, extra, over, children }: { kind: "office" | "ho" | "leave"; icon: string; title: string; count: number; extra?: string; over?: boolean; children: ReactNode[] }) {
   return (
-    <div className={`wk-group${over ? " over" : ""}`}>
+    <div className={`wk-group wk-group-${kind}${over ? " over" : ""}`}>
       <div className="wk-group-title">
-        {icon} {title}
+        <span>{icon} {title}</span>
         <span className="count" title={over ? "Más personas que el máximo de la oficina" : undefined}>
           {count}
           {extra}
