@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dayStatus, type AppData } from "../data";
-import { addDays, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
+import { addDays, currentWorkMonday, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import { IconChevronLeft, IconChevronRight, IconHoliday, IconHome, IconLeave, IconOffice } from "../components/Icons";
 import type { Leave, Person, User } from "../types";
@@ -40,11 +40,12 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
   const myPersonId = currentUser?.personId || "";
   const isMe = (p: Person) => !!myPersonId && p.id === myPersonId;
   const today = todayISO();
-  // vista semanal por defecto; "cursor" es cualquier día de la semana o del mes que se mira
+  const defaultDate = isWeekend(today) ? currentWorkMonday(today) : today;
+  // vista semanal por defecto; en fin de semana arranca en la próxima semana laboral
   const [view, setView] = useState<View>("semana");
-  const [cursor, setCursor] = useState(today);
+  const [cursor, setCursor] = useState(defaultDate);
   const [personFilter, setPersonFilter] = useState("");
-  const [selected, setSelected] = useState(today);
+  const [selected, setSelected] = useState(defaultDate);
   const { ensureYears, people, holidaysByDate, teamHODays, schedule, settings } = data;
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7)) - 1; // 0-11
@@ -100,10 +101,10 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
     else setCursor(toISO(new Date(year, month + delta, 1)));
   };
   const goToday = () => {
-    setCursor(today);
-    setSelected(today);
+    setCursor(defaultDate);
+    setSelected(defaultDate);
   };
-  const isCurrent = view === "semana" ? weekStart === mondayOf(today) : cursor.slice(0, 7) === today.slice(0, 7);
+  const isCurrent = view === "semana" ? weekStart === currentWorkMonday(today) : cursor.slice(0, 7) === defaultDate.slice(0, 7);
   const weekDays = eachDay(weekStart, addDays(weekStart, 4));
   const maxOffice = settings.maxOffice;
 

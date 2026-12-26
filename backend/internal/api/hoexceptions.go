@@ -95,7 +95,10 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 		}
 	}
 	if holidays[date] {
-		return http.StatusBadRequest, errors.New("no se puede cambiar un día feriado")
+		return http.StatusBadRequest, errors.New("no se puede modificar un día feriado")
+	}
+	if teamHO[date] {
+		return http.StatusBadRequest, errors.New("no se puede modificar un día de home office general; solo un administrador puede cambiarlo por excepción")
 	}
 
 	excMap := map[string]bool{}

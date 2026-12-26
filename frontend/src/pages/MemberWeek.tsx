@@ -40,7 +40,7 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
 
   async function toggleDay(p: Person, date: string, dayIdx: number, r: DayResult, presencial: number, required: number) {
     if (r.status !== "office" && r.status !== "homeoffice") return;
-    if (r.teamHO && !r.exception) return;
+    if (holidaysByDate.has(date) || teamHODays.has(date)) return;
 
     const toHO = r.status === "office";
     setError(null);
@@ -146,9 +146,8 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
                   </td>
                   {days.map(({ date, r }, i) => {
                     const isFull = maxOffice > 0 && officeCounts[i] >= maxOffice;
-                    const canClick =
-                      (r.status === "office" || r.status === "homeoffice") &&
-                      !(r.teamHO && !r.exception);
+                    const isLockedDay = holidaysByDate.has(date) || teamHODays.has(date);
+                    const canClick = (r.status === "office" || r.status === "homeoffice") && !isLockedDay;
                     const blockedByCap = canClick && r.status === "homeoffice" && isFull;
                     return (
                       <td key={date} className="tile-cell">
@@ -157,17 +156,19 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
                           disabled={!canClick || busy !== null}
                           onClick={() => toggleDay(p, date, i, r, presencial, required)}
                           title={
-                            blockedByCap
-                              ? `Oficina llena (${officeCounts[i]}/${maxOffice})`
-                              : r.exception
-                                ? `Cambio puntual (le tocaba ${baseIsHO(p, date, schedule) ? "home office" : "oficina"})`
-                                : r.teamHO
-                                  ? `Home office general: ${r.teamHO.name}`
-                                  : canClick
-                                    ? r.status === "office"
-                                      ? "Clic para pasar a home office"
-                                      : "Clic para pasar a presencial"
-                                    : undefined
+                            teamHODays.has(date)
+                              ? `Home office general: ${teamHODays.get(date)!.name} (solo un administrador puede modificarlo)`
+                              : holidaysByDate.has(date)
+                                ? "Feriado (no editable)"
+                                : blockedByCap
+                                  ? `Oficina llena (${officeCounts[i]}/${maxOffice})`
+                                  : r.exception
+                                    ? `Cambio puntual (le tocaba ${baseIsHO(p, date, schedule) ? "home office" : "oficina"})`
+                                    : canClick
+                                      ? r.status === "office"
+                                        ? "Clic para pasar a home office"
+                                        : "Clic para pasar a presencial"
+                                      : undefined
                           }
                         >
                           {r.status === "office" && "🏢 Oficina"}

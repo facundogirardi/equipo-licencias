@@ -7,6 +7,7 @@ import { dayStatus, type AppData } from "../data";
 import {
   addDays,
   businessDays,
+  currentWorkMonday,
   eachDay,
   formatDate,
   isoWeekday,
@@ -44,10 +45,11 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   const [filterPerson, setFilterPerson] = useState("");
   const [filterYear, setFilterYear] = useState(String(currentYear));
 
-  // vista rápida del equipo (semanal / mensual)
+  // vista rápida del equipo (semanal / mensual); en fin de semana arranca en la próxima semana laboral
   const today = todayISO();
+  const defaultCursor = isWeekend(today) ? currentWorkMonday(today) : today;
   const [teamView, setTeamView] = useState<"semana" | "mes">("semana");
-  const [cursor, setCursor] = useState(today);
+  const [cursor, setCursor] = useState(defaultCursor);
   const viewYear = Number(cursor.slice(0, 4));
   const viewMonth = Number(cursor.slice(5, 7)) - 1;
   const weekStart = mondayOf(cursor);
@@ -314,7 +316,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
               <button type="button" className="secondary small-btn" onClick={() => moveCursor(-1)} aria-label="Anterior">
                 ‹
               </button>
-              <button type="button" className="secondary small-btn" onClick={() => setCursor(today)}>
+              <button type="button" className="secondary small-btn" onClick={() => setCursor(defaultCursor)}>
                 Hoy
               </button>
               <button type="button" className="secondary small-btn" onClick={() => moveCursor(1)} aria-label="Siguiente">
