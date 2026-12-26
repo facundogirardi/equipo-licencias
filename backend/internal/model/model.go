@@ -34,15 +34,8 @@ type Leave struct {
 	From      string    `json:"from" firestore:"from"`
 	To        string    `json:"to" firestore:"to"`
 	Notes     string    `json:"notes" firestore:"notes"`
-	Status    string    `json:"status" firestore:"status"` // pendiente | aprobada (vacío = aprobada)
 	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
-
-// Estados de una licencia.
-const (
-	LeaveStatusPending  = "pendiente"
-	LeaveStatusApproved = "aprobada"
-)
 
 // ExtraHoliday es un día cargado a mano: un feriado / día no laborable (ej: Día del Bancario)
 // o, con Kind = DayKindHomeOffice, un día hábil en que todo el equipo hace home office

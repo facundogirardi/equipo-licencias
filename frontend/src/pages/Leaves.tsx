@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { DateInput } from "../components/DateInput";
+import { ReadOnlyNotice } from "../components/UserMenu";
 import { dayStatus, type AppData } from "../data";
 import {
   addDays,
@@ -51,14 +52,15 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   const weekStart = mondayOf(cursor);
   const monthPrefix = toISO(new Date(viewYear, viewMonth, 1)).slice(0, 7);
 
-  // si cambia el usuario vinculado, mantener el formulario sincronizado para miembros
+  // si no es admin, nunca queda en modo edición
   useEffect(() => {
-    if (!isAdmin && !editingId) {
-      setForm((f) => (f.personId === myPersonId ? f : { ...f, personId: myPersonId }));
+    if (!isAdmin && editingId) {
+      setEditingId(null);
+      setForm(emptyForm());
     }
-  }, [isAdmin, myPersonId, editingId]);
+  }, [isAdmin, editingId]);
 
-  const canModify = (l: Leave) => isAdmin || (!!myPersonId && l.personId === myPersonId);
+  const canModify = (_l: Leave) => isAdmin;
 
   // necesitamos los feriados de todos los años que tocan las licencias y la vista del equipo
   useEffect(() => {
@@ -218,19 +220,17 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <h1>Licencias</h1>
           <p className="muted">
             {isAdmin
-              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo. Se aprueban automáticamente y aparecen en el calendario."
-              : "Cargá, editá o eliminá tus licencias. Se aprueban solas y se reflejan al instante en el calendario."}
+              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo."
+              : "Consultá cómo viene el equipo y las licencias cargadas. Solo un administrador puede agregar, editar o eliminar licencias."}
           </p>
         </div>
       </div>
 
-      {people.length === 0 ? (
+      {!isAdmin && <ReadOnlyNotice what="las licencias" />}
+      {isAdmin && people.length === 0 && (
         <p className="muted">Primero agregá personas en la pestaña <a href="#equipo">Equipo</a>.</p>
-      ) : !isAdmin && !myPersonId ? (
-        <div className="readonly-notice">
-          Tu usuario todavía no está vinculado a ninguna persona del equipo. Pedile a un administrador que lo vincule en <strong>Equipo</strong> para poder cargar tus licencias.
-        </div>
-      ) : (
+      )}
+      {isAdmin && people.length > 0 && (
         <form className="card form-grid" onSubmit={submit}>
           <h2>{editingId ? "Editar licencia" : "Cargar licencia"}</h2>
           <label>

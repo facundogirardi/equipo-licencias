@@ -19,8 +19,6 @@ export const WORK_MODES: { id: WorkMode; label: string; short: string; minPresen
   { id: "remoto", label: "100% home office", short: "100% home", minPresencial: 0 },
 ];
 
-export type LeaveStatus = "pendiente" | "aprobada";
-
 export interface Leave {
   id: string;
   personId: string;
@@ -28,7 +26,6 @@ export interface Leave {
   from: string; // YYYY-MM-DD
   to: string; // YYYY-MM-DD
   notes: string;
-  status: LeaveStatus;
   createdAt?: string;
 }
 
@@ -41,7 +38,7 @@ export interface Holiday {
   source: "nacional" | "extra";
 }
 
-export type LeaveInput = Omit<Leave, "id" | "createdAt" | "status">;
+export type LeaveInput = Omit<Leave, "id" | "createdAt">;
 export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays" | "workMode"> & { inactive?: boolean };
 
 export type DayKind = "feriado" | "homeoffice";

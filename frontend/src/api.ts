@@ -1,4 +1,4 @@
-import type { AlertAck, DayKind, Holiday, HOException, Leave, LeaveInput, LeaveStatus, Person, PersonInput, Role, Settings, User, UserInput } from "./types";
+import type { AlertAck, DayKind, Holiday, HOException, Leave, LeaveInput, Person, PersonInput, Role, Settings, User, UserInput } from "./types";
 
 /** Se dispara cuando el servidor responde 401: la sesión venció o la cerraron. */
 export const AUTH_LOST = "auth-lost";
@@ -55,8 +55,6 @@ export const api = {
   createLeave: (l: LeaveInput) => request<Leave>("POST", "/api/leaves", l),
   updateLeave: (id: string, l: LeaveInput) => request<Leave>("PUT", `/api/leaves/${id}`, l),
   deleteLeave: (id: string) => request<void>("DELETE", `/api/leaves/${id}`),
-  setLeaveStatus: (id: string, status: LeaveStatus) =>
-    request<Leave>("POST", `/api/leaves/${id}/status`, { status }),
 
   listHolidays: (year: number) => request<Holiday[]>("GET", `/api/holidays?year=${year}`),
   createExtraHoliday: (date: string, name: string, kind: DayKind = "feriado") =>

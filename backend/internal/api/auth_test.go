@@ -137,31 +137,24 @@ func TestRolesAndLeaves(t *testing.T) {
 	m.want("GET", "/api/leaves", "", http.StatusForbidden)
 	m.want("POST", "/api/auth/password", `{"current":"Temporal-123","new":"Ana-definitiva-1"}`, http.StatusOK)
 
-	// sin vincular no puede cargar licencias
+	// el miembro ve equipo y licencias, pero solo el admin carga, edita o borra licencias
 	m.want("GET", "/api/people", "", http.StatusOK)
+	m.want("GET", "/api/leaves", "", http.StatusOK)
 	leave := `{"personId":"` + p.ID + `","type":"Vacaciones","from":"2026-01-05","to":"2026-01-09","notes":""}`
 	m.want("POST", "/api/leaves", leave, http.StatusForbidden)
 
+	rec = a.want("POST", "/api/leaves", leave, http.StatusCreated)
+	var l struct{ ID string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &l)
+	m.want("PUT", "/api/leaves/"+l.ID, leave, http.StatusForbidden)
+	m.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusForbidden)
+	a.want("PUT", "/api/leaves/"+l.ID, `{"personId":"`+p.ID+`","type":"Vacaciones","from":"2026-01-05","to":"2026-01-08","notes":"cambio"}`, http.StatusOK)
+	a.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusNoContent)
+
 	// el admin vincula el usuario "ana" con la persona Ana
 	a.want("PUT", "/api/users/ana", `{"name":"Ana","role":"member","personId":"`+p.ID+`","disabled":false}`, http.StatusOK)
-
-	// el miembro vinculado carga su licencia -> se aprueba sola y puede editarla/eliminarla
-	rec = m.want("POST", "/api/leaves", leave, http.StatusCreated)
-	var l struct {
-		ID     string
-		Status string
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &l)
-	if l.Status != "aprobada" {
-		t.Fatalf("licencia de miembro: status = %q, want aprobada", l.Status)
-	}
-	m.want("PUT", "/api/leaves/"+l.ID, `{"personId":"`+p.ID+`","type":"Vacaciones","from":"2026-01-05","to":"2026-01-08","notes":"cambio"}`, http.StatusOK)
-
-	// el miembro no gestiona equipo ni usuarios ni cambia estados manualmente
-	m.want("POST", "/api/leaves/"+l.ID+"/status", `{"status":"pendiente"}`, http.StatusForbidden)
 	m.want("POST", "/api/people", `{"name":"Intruso"}`, http.StatusForbidden)
 	m.want("GET", "/api/users", "", http.StatusForbidden)
-	m.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusNoContent)
 
 	if body := m.want("GET", "/api/me", "", http.StatusOK).Body.String(); !strings.Contains(body, `"role":"member"`) || strings.Contains(body, "passwordHash") {
 		t.Fatalf("/api/me = %s", body)

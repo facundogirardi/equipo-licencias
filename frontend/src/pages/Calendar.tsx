@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dayStatus, type AppData } from "../data";
-import { addDays, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
+import { addDays, currentWorkMonday, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import { IconChevronLeft, IconChevronRight, IconHoliday, IconHome, IconLeave, IconOffice } from "../components/Icons";
 import type { Leave, Person, User } from "../types";
@@ -39,6 +39,7 @@ function weekTitle(monday: string): string {
 export function CalendarPage({ data, currentUser }: { data: AppData; currentUser?: User }) {
   const myPersonId = currentUser?.personId || "";
   const isMe = (p: Person) => !!myPersonId && p.id === myPersonId;
+  const [showWithMe, setShowWithMe] = useState(false);
   const today = todayISO();
   // vista semanal por defecto; "cursor" es cualquier día de la semana o del mes que se mira
   const [view, setView] = useState<View>("semana");
@@ -107,6 +108,32 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
   const weekDays = eachDay(weekStart, addDays(weekStart, 4));
   const maxOffice = settings.maxOffice;
 
+  const mePerson = useMemo(() => people.find((p) => p.id === myPersonId), [people, myPersonId]);
+  // próximos días hábiles en los que mePerson va a la oficina (2 semanas laborales)
+  const withMeDays = useMemo(() => {
+    if (!mePerson || !showWithMe) return [];
+    const start = currentWorkMonday(today);
+    const out: { date: string; coworkers: Person[] }[] = [];
+    for (let w = 0; w < 2; w++) {
+      const m = addDays(start, w * 7);
+      for (let i = 0; i < 5; i++) {
+        const date = addDays(m, i);
+        if (date < today) continue;
+        if (dayStatus(date, mePerson, schedule).status !== "office") continue;
+        const coworkers = people.filter((p) => p.id !== mePerson.id && dayStatus(date, p, schedule).status === "office");
+        out.push({ date, coworkers });
+      }
+    }
+    return out;
+  }, [mePerson, showWithMe, today, people, schedule]);
+
+  // aseguramos feriados para la próxima semana si abre "Quién viene conmigo"
+  useEffect(() => {
+    if (!showWithMe) return;
+    const start = currentWorkMonday(today);
+    ensureYears(Number(start.slice(0, 4)), Number(addDays(start, 11).slice(0, 4)));
+  }, [showWithMe, today, ensureYears]);
+
   const sel = info(selected);
 
   return (
@@ -140,6 +167,11 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
             </button>
           ))}
         </div>
+        {mePerson && (
+          <button type="button" className="withme-btn" onClick={() => setShowWithMe(true)}>
+            Quién viene conmigo
+          </button>
+        )}
         <select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)}>
           <option value="">👥 Todo el equipo</option>
           {people.map((p) => (
@@ -467,6 +499,57 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
               {isMe(p) && <span className="me-tag">Vos</span>}
             </button>
           ))}
+        </div>
+      )}
+      {showWithMe && mePerson && (
+        <div className="modal-backdrop" onClick={() => setShowWithMe(false)}>
+          <div className="modal withme-modal" role="dialog" aria-modal="true" aria-label="Quién viene conmigo" onClick={(e) => e.stopPropagation()}>
+            <div className="withme-head">
+              <div>
+                <h2>Quién viene conmigo</h2>
+                <p className="muted small">Tus próximos días presenciales (próximas 2 semanas laborales).</p>
+              </div>
+              <button type="button" className="secondary small-btn" onClick={() => setShowWithMe(false)}>
+                Cerrar
+              </button>
+            </div>
+            {mePerson.workMode === "remoto" ? (
+              <p className="muted">Tenés modalidad <strong>100% home office</strong>: no tenés días presenciales cargados.</p>
+            ) : withMeDays.length === 0 ? (
+              <p className="muted">No tenés días presenciales programados en las próximas 2 semanas.</p>
+            ) : (
+              <div className="withme-list">
+                {withMeDays.map(({ date, coworkers }) => (
+                  <div key={date} className={`withme-day${date === today ? " today" : ""}`}>
+                    <div className="withme-day-head">
+                      <div>
+                        <span className="week-num-pill">Sem. {isoWeekNumber(date)}</span>{" "}
+                        <strong>
+                          {WEEKDAY_NAMES[isoWeekday(date)]} {formatDate(date).slice(0, 5)}
+                        </strong>
+                        {date === today && <span className="wk-today-badge">Hoy</span>}
+                      </div>
+                      <span className="small muted">
+                        {coworkers.length + 1} en la oficina{maxOffice > 0 ? ` / ${maxOffice}` : ""}
+                      </span>
+                    </div>
+                    {coworkers.length === 0 ? (
+                      <p className="small muted">Vas solo/a a la oficina ese día.</p>
+                    ) : (
+                      <div className="withme-chips">
+                        {coworkers.map((p) => (
+                          <span key={p.id} className="withme-chip">
+                            <Avatar person={p} color={color(p)} />
+                            {p.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

@@ -302,9 +302,6 @@ th.today { color: var(--primary); }
 .pill-homeoffice { background: var(--teamho-bg); color: var(--teamho-fg); }
 .pill-mode-remoto { background: var(--ho-bg); color: var(--ho-fg); }
 .pill-mode-un-dia { background: var(--teamho-bg); color: var(--teamho-fg); }
-.pill-pending { background: var(--leave-bg); color: var(--leave-fg); border: 1px solid color-mix(in srgb, var(--leave) 30%, transparent); }
-.pill-approved { background: var(--ho-bg); color: var(--ho-fg); }
-tr.pending-row td { background: color-mix(in srgb, var(--leave-bg) 35%, transparent); }
 tr.is-me-row td { background: color-mix(in srgb, var(--primary-soft) 55%, transparent); }
 
 /* ---------- resaltado del usuario logueado ---------- */
@@ -333,6 +330,24 @@ tr.is-me-row td { background: color-mix(in srgb, var(--primary-soft) 55%, transp
 }
 .leave-bar.is-me { box-shadow: 0 0 0 2px var(--primary); font-weight: 700; }
 button.legend-person.is-me { border-color: var(--primary); font-weight: 650; }
+
+/* ---------- botón y modal "Quién viene conmigo" ---------- */
+button.withme-btn {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  font-weight: 650;
+}
+button.withme-btn:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); }
+.withme-modal { width: min(520px, 95vw); max-height: 85vh; overflow-y: auto; gap: 0.85rem; }
+.withme-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.withme-list { display: flex; flex-direction: column; gap: 0.6rem; }
+.withme-day { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.7rem 0.85rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.withme-day.today { border-color: var(--primary); background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface)); }
+.withme-day-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.withme-day-head > div { display: inline-flex; align-items: center; gap: 0.4rem; }
+.withme-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.withme-chip { display: inline-flex; align-items: center; gap: 0.35rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 0.14rem 0.65rem 0.14rem 0.18rem; font-size: 0.83rem; font-weight: 550; }
 
 /* ---------- vista rápida del equipo en Licencias ---------- */
 .team-overview { margin-top: 0.25rem; }
@@ -426,7 +441,6 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 
 /* ---------- calendario: vista semanal ---------- */
 .cal-title h1.week-title { min-width: 14ch; font-size: 1.4rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; flex-wrap: wrap; }
-.week-title-meta { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; margin-bottom: 0.1rem; }
 .week-num-pill {
   display: inline-flex;
   align-items: center;

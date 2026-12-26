@@ -18,7 +18,7 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0-dev"
-        // La app muestra la web desplegada en Cloud Run: los cambios de la web llegan solos.
+        // La app muestra la web desplegada en Cloud Run: los cambios de la web llegan solos (actualizado 2026-12-26).
         buildConfigField("String", "APP_URL", "\"https://equipo-licencias-771709309271.southamerica-east1.run.app\"")
     }
 
