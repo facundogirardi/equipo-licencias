@@ -50,7 +50,7 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
       return;
     }
     if (toHO && presencial - 1 < required) {
-      setError(`${p.name} tiene que cumplir al menos ${required} día${required === 1 ? "" : "s"} presencial${required === 1 ? "" : "es"} esa semana.`);
+      setError(`${p.name} quedaría con ${presencial - 1} día(s) presencial(es) esa semana (mínimo ${required}). Para permitirlo debe hacerlo un administrador.`);
       return;
     }
 

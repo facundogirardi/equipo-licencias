@@ -197,7 +197,7 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 			minReq = possibleOffice
 		}
 		if presencial < minReq {
-			return http.StatusBadRequest, fmt.Errorf("tenés que cumplir al menos %d día(s) presencial(es) esa semana", minReq)
+			return http.StatusBadRequest, fmt.Errorf("para dejar %d día(s) presencial(es) esa semana (mínimo %d) debe autorizarlo un administrador", presencial, minReq)
 		}
 	}
 
