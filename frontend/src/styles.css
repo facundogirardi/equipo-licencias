@@ -464,10 +464,10 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 .wk-day.teamho .wk-num { color: var(--teamho-fg); }
 .holiday-ribbon.wrap, .teamho-ribbon.wrap { white-space: normal; }
 .wk-day.weekend .holiday-ribbon { font-size: 0.62rem; text-align: center; }
-.wk-body { display: flex; flex-direction: column; gap: 0.5rem; }
-.wk-group { border-radius: var(--radius-sm); padding: 0.48rem 0.55rem; border: 1px solid var(--border); background: var(--surface-2); }
-.wk-group-office { background: color-mix(in srgb, var(--office-bg) 55%, var(--surface)); border-color: color-mix(in srgb, var(--office) 20%, transparent); }
-.wk-group-ho { background: color-mix(in srgb, var(--ho-bg) 55%, var(--surface)); border-color: color-mix(in srgb, var(--ho) 20%, transparent); }
+.wk-body { display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
+.wk-group { border-radius: var(--radius-sm); padding: 0.48rem 0.55rem; border: 1px solid var(--border); background: var(--surface-2); display: flex; flex-direction: column; }
+.wk-group-office { background: color-mix(in srgb, var(--office-bg) 55%, var(--surface)); border-color: color-mix(in srgb, var(--office) 20%, transparent); flex: 1 1 0; }
+.wk-group-ho { background: color-mix(in srgb, var(--ho-bg) 55%, var(--surface)); border-color: color-mix(in srgb, var(--ho) 20%, transparent); flex: 1 1 0; }
 .wk-group-leave { background: color-mix(in srgb, var(--leave-bg) 65%, var(--surface)); border-color: color-mix(in srgb, var(--leave) 25%, transparent); }
 .wk-group-title { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-2); margin-bottom: 0.32rem; }
 .wk-group-office .wk-group-title { color: var(--office-fg); }
@@ -475,8 +475,8 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 .wk-group-leave .wk-group-title { color: var(--leave-fg); }
 .wk-group-title .count { background: var(--surface); border-radius: 999px; padding: 0.02rem 0.45rem; font-size: 0.72rem; font-variant-numeric: tabular-nums; border: 1px solid var(--border); color: var(--text); }
 .wk-group.over .wk-group-title .count { background: var(--danger); border-color: var(--danger); color: #fff; }
-.wk-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.28rem; }
-.wk-group li { display: flex; align-items: center; gap: 0.42rem; font-size: 0.85rem; min-width: 0; font-weight: 500; }
+.wk-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.16rem; }
+.wk-group li { display: flex; align-items: center; gap: 0.42rem; font-size: 0.85rem; min-width: 0; font-weight: 500; padding: 0.14rem 0.3rem; border: 1px solid transparent; border-radius: 7px; }
 .wk-group p { margin: 0; }
 .wk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .wk-tag { font-size: 0.82rem; }
@@ -676,9 +676,12 @@ td.rec-cell.diff { background: var(--primary-soft); box-shadow: inset 0 0 0 2px 
 .rec-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.75rem; }
 
 /* ---------- home office: detalle semanal ---------- */
+.week-grid { table-layout: fixed; }
+.week-grid th:first-child { width: 170px; }
+.week-grid th:last-child { width: 92px; }
 .week-grid th, .week-grid td { border-right: 1px solid var(--border); }
 .week-grid th:last-child, .week-grid td:last-child { border-right: none; }
-.week-grid th.day-th { text-transform: none; letter-spacing: 0; text-align: center; vertical-align: top; min-width: 120px; padding: 0.55rem 0.45rem; }
+.week-grid th.day-th { text-transform: none; letter-spacing: 0; text-align: center; vertical-align: top; min-width: 118px; padding: 0.55rem 0.45rem; }
 .day-th-wd { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; color: var(--muted); }
 .day-th-num { font-size: 1.3rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .day-th-num span { font-size: 0.76rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
@@ -697,13 +700,16 @@ td.tile-cell { padding: 0.3rem; }
 .week-grid button.tile {
   position: relative;
   width: 100%;
-  min-height: 2.6rem;
+  height: 2.7rem;
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
   font-weight: 550;
   border: 1px solid transparent;
   padding: 0.35rem 0.4rem;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .week-grid button.tile:disabled { opacity: 1; cursor: default; }
 .week-grid button.tile-office { background: var(--office-bg); color: var(--office-fg); border-color: color-mix(in srgb, var(--office) 24%, transparent); }

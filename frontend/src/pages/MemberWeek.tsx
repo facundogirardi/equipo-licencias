@@ -39,7 +39,6 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
   );
 
   async function toggleDay(p: Person, date: string, dayIdx: number, r: DayResult, presencial: number, required: number) {
-    if (p.id !== myPersonId) return;
     if (r.status !== "office" && r.status !== "homeoffice") return;
     if (r.teamHO && !r.exception) return;
 
@@ -51,7 +50,7 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
       return;
     }
     if (toHO && presencial - 1 < required) {
-      setError(`Tenés que cumplir al menos ${required} día${required === 1 ? "" : "s"} presencial${required === 1 ? "" : "es"} esa semana.`);
+      setError(`${p.name} tiene que cumplir al menos ${required} día${required === 1 ? "" : "s"} presencial${required === 1 ? "" : "es"} esa semana.`);
       return;
     }
 
@@ -62,7 +61,7 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
           await api.deleteHOException(exceptionId(p.id, date));
         }
       } else {
-        await api.saveHOException({ personId: p.id, date, homeOffice: toHO, note: "Cambio del usuario" });
+        await api.saveHOException({ personId: p.id, date, homeOffice: toHO, note: "Cambio puntual" });
       }
       await reloadHOExceptions();
     } catch (err) {
@@ -78,17 +77,11 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
         <div>
           <h1>Equipo</h1>
           <p className="muted">
-            Tocá tus días para cambiarlos <strong>por excepción</strong> en esta semana (🏢 ↔ 🏠). Respeta tu mínimo presencial
+            Tocá cualquier día para cambiarlo <strong>por excepción</strong> en esta semana (🏢 ↔ 🏠). Respeta el mínimo presencial de cada persona
             {maxOffice > 0 ? ` y el máximo de ${maxOffice} lugares en la oficina` : ""}.
           </p>
         </div>
       </div>
-
-      {!myPersonId && (
-        <div className="readonly-notice">
-          Tu usuario todavía no está vinculado a ninguna persona del equipo. Pedile a un administrador que lo vincule para poder modificar tus días.
-        </div>
-      )}
 
       {error && <div className="alert">⚠ {error}</div>}
 
@@ -154,7 +147,6 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
                   {days.map(({ date, r }, i) => {
                     const isFull = maxOffice > 0 && officeCounts[i] >= maxOffice;
                     const canClick =
-                      isMe &&
                       (r.status === "office" || r.status === "homeoffice") &&
                       !(r.teamHO && !r.exception);
                     const blockedByCap = canClick && r.status === "homeoffice" && isFull;
@@ -171,7 +163,7 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
                                 ? `Cambio puntual (le tocaba ${baseIsHO(p, date, schedule) ? "home office" : "oficina"})`
                                 : r.teamHO
                                   ? `Home office general: ${r.teamHO.name}`
-                                  : isMe && canClick
+                                  : canClick
                                     ? r.status === "office"
                                       ? "Clic para pasar a home office"
                                       : "Clic para pasar a presencial"

@@ -238,14 +238,6 @@ func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := userFrom(r.Context())
 	if u.Role != model.RoleAdmin {
-		if u.PersonID == "" {
-			writeErr(w, http.StatusForbidden, "tu usuario no está vinculado a ninguna persona del equipo")
-			return
-		}
-		if in.PersonID != u.PersonID {
-			writeErr(w, http.StatusForbidden, "solo podés modificar tus propios días")
-			return
-		}
 		if code, err := s.validateMemberException(r.Context(), in.PersonID, in.Date, in.HomeOffice); err != nil {
 			writeErr(w, code, err.Error())
 			return
@@ -265,10 +257,6 @@ func (s *Server) deleteHOException(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	u, _ := userFrom(r.Context())
 	if u.Role != model.RoleAdmin {
-		if u.PersonID == "" {
-			writeErr(w, http.StatusForbidden, "tu usuario no está vinculado a ninguna persona del equipo")
-			return
-		}
 		list, err := s.Store.ListHOExceptions(r.Context())
 		if err != nil {
 			internalErr(w, err)
@@ -283,10 +271,6 @@ func (s *Server) deleteHOException(w http.ResponseWriter, r *http.Request) {
 		}
 		if target == nil {
 			writeErr(w, http.StatusNotFound, "no encontrado")
-			return
-		}
-		if target.PersonID != u.PersonID {
-			writeErr(w, http.StatusForbidden, "solo podés modificar tus propios días")
 			return
 		}
 		// al borrar la excepción vuelve a su patrón o HO general: validamos ese estado
