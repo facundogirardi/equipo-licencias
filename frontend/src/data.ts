@@ -241,14 +241,17 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
   });
   const working = days.filter((d) => d.r.status === "office" || d.r.status === "homeoffice");
   const presencial = working.filter((d) => d.r.status === "office").length;
-  // los días de HO general no se pueden exigir presenciales
-  const possibleOffice = working.filter((d) => !d.r.teamHO).length;
+  // excepciones de home office autorizadas/con motivo (no un "Cambio puntual" de miembro) no exigen recuperar
+  const isExcusedHO = (d: { r: DayResult }) =>
+    !!d.r.exception && d.r.exception.homeOffice && d.r.exception.note !== "Cambio puntual";
+  // los días de HO general y las excepciones de HO autorizadas no se pueden exigir presenciales
+  const possibleOffice = working.filter((d) => !d.r.teamHO && !isExcusedHO(d)).length;
   // si un HO general cae en uno de sus días presenciales, esa semana alcanza con 1 día en la oficina
   const lostOfficeDay = days.some((d) => d.r.teamHO && !d.r.patternHO);
-  // cada licencia en un día presencial se descuenta del mínimo (no hace falta recuperarlo)
-  const leaveOfficeDays = days.filter((d) => d.r.status === "leave" && !d.r.patternHO).length;
+  // cada licencia o excepción de HO autorizada en un día presencial se descuenta del mínimo (no hace falta recuperarlo)
+  const excusedOfficeDays = days.filter((d) => !d.r.patternHO && (d.r.status === "leave" || isExcusedHO(d))).length;
   const min = lostOfficeDay ? Math.min(minPresencial(person), 1) : minPresencial(person);
-  const required = Math.max(0, Math.min(min - leaveOfficeDays, possibleOffice));
+  const required = Math.max(0, Math.min(min - excusedOfficeDays, possibleOffice));
   const alerts: WeekAlert[] = [];
 
   if (presencial < required) {

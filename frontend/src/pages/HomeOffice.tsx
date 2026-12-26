@@ -776,7 +776,28 @@ export function HomeOfficePage({ data }: { data: AppData }) {
 
       {/* ---------------- cambios puntuales ---------------- */}
       <div className="section-head">
-        <h2>Cambios puntuales cargados</h2>
+        <h2>
+          Cambios puntuales cargados{" "}
+          {upcomingExceptions.length > 0 && <span className="pill">{upcomingExceptions.length}</span>}
+        </h2>
+        {isAdmin && upcomingExceptions.length > 0 && (
+          <button
+            className="link danger"
+            disabled={busy !== null}
+            onClick={() => {
+              if (!confirm(`¿Eliminar las ${upcomingExceptions.length} excepciones cargadas desde esta semana en adelante?`)) return;
+              run("delete-all-exc", async () => {
+                for (const ex of upcomingExceptions) {
+                  await api.deleteHOException(ex.id);
+                }
+                await reloadHOExceptions();
+                toast(`Se eliminaron ${upcomingExceptions.length} excepciones`, "ok");
+              });
+            }}
+          >
+            Eliminar todas
+          </button>
+        )}
       </div>
       {isAdmin && (
         <form className="card form-grid" onSubmit={submitRange}>
