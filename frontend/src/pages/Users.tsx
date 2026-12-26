@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { genPassword } from "../components/Auth";
-import type { Person, Role, User } from "../types";
+import type { Role, User } from "../types";
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", member: "Miembro" };
 
@@ -11,10 +11,10 @@ const fmt = (iso: string) => {
 };
 
 /** Alta y administración de usuarios. Solo la ven los administradores. */
-export function UsersPage({ me, people }: { me: User; people: Person[] }) {
+export function UsersPage({ me }: { me: User }) {
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ username: "", name: "", role: "member" as Role, personId: "", password: genPassword() });
+  const [form, setForm] = useState({ username: "", name: "", role: "member" as Role, password: genPassword() });
   const [saving, setSaving] = useState(false);
   // contraseña recién creada o reseteada, para mostrarla una sola vez
   const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
@@ -31,7 +31,7 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
     try {
       const u = await api.createUser({ ...form, username: form.username.trim().toLowerCase() });
       setShown({ username: u.username, password: form.password });
-      setForm({ username: "", name: "", role: "member", personId: "", password: genPassword() });
+      setForm({ username: "", name: "", role: "member", password: genPassword() });
       await reload();
     } catch (err) {
       setError((err as Error).message);
@@ -68,7 +68,7 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
         </div>
       </div>
       <p className="muted">
-        No hay registro abierto: solo un administrador crea usuarios. Cada uno entra con una contraseña temporal y la cambia en el primer ingreso. Los <b>miembros</b> ven todo y cargan licencias; los <b>administradores</b> además gestionan el equipo, el home office, los feriados y los usuarios.
+        No hay registro abierto: solo un administrador crea usuarios. Cada uno entra con una contraseña temporal y la cambia en el primer ingreso. Los <b>miembros</b> ven todo y modifican días por excepción; los <b>administradores</b> además gestionan las licencias, el equipo, el home office, los feriados y los usuarios.
       </p>
 
       {shown && (
@@ -99,17 +99,6 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
           </select>
         </label>
         <label>
-          Persona del equipo
-          <select value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })}>
-            <option value="">— Sin vincular —</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           Contraseña temporal
           <input value={form.password} required minLength={10} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </label>
@@ -127,7 +116,6 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
               <th>Usuario</th>
               <th>Nombre</th>
               <th>Rol</th>
-              <th>Persona</th>
               <th>Estado</th>
               <th>Último ingreso</th>
               <th />
@@ -147,24 +135,11 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
                     <select
                       value={u.role}
                       disabled={self}
-                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: e.target.value as Role, personId: u.personId, disabled: u.disabled }))}
+                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: e.target.value as Role, disabled: u.disabled }))}
                     >
                       {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select
-                      value={u.personId || ""}
-                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: u.role, personId: e.target.value, disabled: u.disabled }))}
-                    >
-                      <option value="">— Sin vincular —</option>
-                      {people.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
                         </option>
                       ))}
                     </select>
@@ -179,7 +154,7 @@ export function UsersPage({ me, people }: { me: User; people: Person[] }) {
                         <button className="link" onClick={() => reset(u)}>
                           Resetear clave
                         </button>
-                        <button className="link" onClick={() => act(() => api.updateUser(u.username, { name: u.name, role: u.role, personId: u.personId, disabled: !u.disabled }))}>
+                        <button className="link" onClick={() => act(() => api.updateUser(u.username, { name: u.name, role: u.role, disabled: !u.disabled }))}>
                           {u.disabled ? "Habilitar" : "Deshabilitar"}
                         </button>
                         <button

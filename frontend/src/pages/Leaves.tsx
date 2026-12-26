@@ -114,23 +114,6 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
       (!filterYear || l.from.startsWith(filterYear) || l.to.startsWith(filterYear)),
   );
 
-  // Resumen: días hábiles por persona y tipo dentro del año filtrado
-  const summary = useMemo(() => {
-    if (!filterYear) return [];
-    const rows = new Map<string, Map<string, number>>();
-    for (const l of leaves) {
-      const days = eachDay(l.from, l.to).filter((d) => d.startsWith(filterYear));
-      if (days.length === 0) continue;
-      const n = businessDays(days[0], days[days.length - 1], holidaySet);
-      const byType = rows.get(l.personId) ?? new Map<string, number>();
-      byType.set(l.type, (byType.get(l.type) ?? 0) + n);
-      rows.set(l.personId, byType);
-    }
-    return [...rows.entries()]
-      .map(([pid, byType]) => ({ name: personName(pid), byType }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [leaves, filterYear, holidaySet, personName]);
-
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const color = (personId: string) => personColor(personId, ids);
 
@@ -313,7 +296,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         <div className="card team-overview">
           <div className="section-head" style={{ margin: "0 0 0.75rem" }}>
             <h2>
-              Cómo viene el equipo{" "}
+              Licencias del equipo{" "}
               {teamView === "semana" && <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>}
               <span className="muted small" style={{ fontWeight: 500 }}>
                 {teamView === "semana" ? weekLabel(weekStart) : `${MONTHS[viewMonth]} ${viewYear}`}
@@ -522,39 +505,6 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         </table>
       </div>
 
-      {summary.length > 0 && (
-        <>
-          <h2>Resumen {filterYear} (días hábiles)</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Persona</th>
-                  {leaveTypes.map((t) => (
-                    <th key={t} className="num">
-                      {t}
-                    </th>
-                  ))}
-                  <th className="num">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.map((r) => (
-                  <tr key={r.name}>
-                    <td>{r.name}</td>
-                    {leaveTypes.map((t) => (
-                      <td key={t} className="num">
-                        {r.byType.get(t) || ""}
-                      </td>
-                    ))}
-                    <td className="num strong">{[...r.byType.values()].reduce((a, b) => a + b, 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
     </section>
   );
 }

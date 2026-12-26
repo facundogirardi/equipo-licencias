@@ -71,7 +71,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [showRec, setShowRec] = useState(false);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [reasonNote, setReasonNote] = useState("");
-  const [rangeForm, setRangeForm] = useState({ personId: "", from: today, to: today, homeOffice: true, note: "Licencia médica" });
+  const [rangeForm, setRangeForm] = useState({ personId: "", from: thisMonday, to: addDays(thisMonday, 4), homeOffice: true, note: "Licencia médica" });
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
@@ -170,6 +170,11 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         note: rangeForm.note.trim(),
       });
       await reloadHOExceptions();
+      if (saved.length === 0) {
+        toast("No hay días hábiles en ese rango (son fines de semana o feriados).", "error");
+        return;
+      }
+      setWeekStart(mondayOf(saved[0].date));
       toast(`Se guardaron ${saved.length} día(s) hábil(es)`, "ok");
     });
   }

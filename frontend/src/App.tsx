@@ -91,7 +91,12 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin);
+  const visibleTabs = isAdmin
+    ? TABS
+    : TABS.filter((t) => !t.adminOnly).sort((a, b) => {
+        const order = ["calendario", "equipo", "licencias"];
+        return order.indexOf(a.id) - order.indexOf(b.id);
+      });
   // si no es admin y entra a una pestaña restringida por link, va al calendario
   const tab: TabId = visibleTabs.some((t) => t.id === hashTab) ? hashTab : "calendario";
 
@@ -126,7 +131,7 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
       <main className="content">
         {data.error && <div className="alert">⚠ {data.error}</div>}
         {tab === "usuarios" ? (
-          <UsersPage me={user} people={data.allPeople} />
+          <UsersPage me={user} />
         ) : data.loading ? (
           <LoadingState />
         ) : (
