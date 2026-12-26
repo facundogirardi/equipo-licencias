@@ -3,7 +3,7 @@ import { dayStatus, type AppData } from "../data";
 import { addDays, eachDay, formatDate, isoWeekday, isoWeekNumber, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import { IconChevronLeft, IconChevronRight, IconHoliday, IconHome, IconLeave, IconOffice } from "../components/Icons";
-import type { Leave, Person } from "../types";
+import type { Leave, Person, User } from "../types";
 
 interface DayInfo {
   date: string;
@@ -36,7 +36,9 @@ function weekTitle(monday: string): string {
   return `${d(monday)} ${shortMonth(monday)}${y} – ${d(friday)} ${shortMonth(friday)} ${friday.slice(0, 4)}`;
 }
 
-export function CalendarPage({ data }: { data: AppData }) {
+export function CalendarPage({ data, currentUser }: { data: AppData; currentUser?: User }) {
+  const myPersonId = currentUser?.personId || "";
+  const isMe = (p: Person) => !!myPersonId && p.id === myPersonId;
   const today = todayISO();
   // vista semanal por defecto; "cursor" es cualquier día de la semana o del mes que se mira
   const [view, setView] = useState<View>("semana");
@@ -247,9 +249,10 @@ export function CalendarPage({ data }: { data: AppData }) {
                     {d.leave.length > 0 && (
                       <WeekGroup kind="leave" icon="🌴" title="Licencia" count={d.leave.length}>
                         {d.leave.map(({ person, leave }) => (
-                          <li key={person.id} title={`${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}>
+                          <li key={person.id} className={isMe(person) ? "is-me" : undefined} title={`${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}>
                             <Avatar person={person} color={color(person)} />
                             <span className="wk-name">{person.name}</span>
+                            {isMe(person) && <span className="me-tag">Vos</span>}
                             <span className="wk-tag">{leaveIcon(leave.type)}</span>
                           </li>
                         ))}
@@ -257,17 +260,19 @@ export function CalendarPage({ data }: { data: AppData }) {
                     )}
                     <WeekGroup kind="office" icon="🏢" title="Oficina" count={d.office.length} extra={maxOffice > 0 ? `/${maxOffice}` : undefined} over={over}>
                       {d.office.map((p) => (
-                        <li key={p.id}>
+                        <li key={p.id} className={isMe(p) ? "is-me" : undefined}>
                           <Avatar person={p} color={color(p)} />
                           <span className="wk-name">{p.name}</span>
+                          {isMe(p) && <span className="me-tag">Vos</span>}
                         </li>
                       ))}
                     </WeekGroup>
                     <WeekGroup kind="ho" icon="🏠" title="Home" count={d.ho.length}>
                       {d.ho.map((p) => (
-                        <li key={p.id}>
+                        <li key={p.id} className={isMe(p) ? "is-me" : undefined}>
                           <Avatar person={p} color={color(p)} />
                           <span className="wk-name">{p.name}</span>
+                          {isMe(p) && <span className="me-tag">Vos</span>}
                         </li>
                       ))}
                     </WeekGroup>
@@ -348,7 +353,7 @@ export function CalendarPage({ data }: { data: AppData }) {
                   return (
                     <div
                       key={person.id}
-                      className={`leave-bar${contPrev ? " cont-prev" : ""}${contNext ? " cont-next" : ""}`}
+                      className={`leave-bar${contPrev ? " cont-prev" : ""}${contNext ? " cont-next" : ""}${isMe(person) ? " is-me" : ""}`}
                       style={{ background: color(person) }}
                       title={`${person.name}: ${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}
                     >
@@ -402,10 +407,12 @@ export function CalendarPage({ data }: { data: AppData }) {
             <>
               <PanelGroup title="De licencia" icon="🌴" empty="Nadie de licencia">
                 {sel.leave.map(({ person, leave }) => (
-                  <li key={person.id}>
+                  <li key={person.id} className={isMe(person) ? "is-me" : undefined}>
                     <Avatar person={person} color={color(person)} size="md" />
                     <div>
-                      <div>{person.name}</div>
+                      <div>
+                        {person.name} {isMe(person) && <span className="me-tag">Vos</span>}
+                      </div>
                       <div className="small muted">
                         {leaveIcon(leave.type)} {leave.type} · hasta {formatDate(leave.to)}
                       </div>
@@ -415,17 +422,21 @@ export function CalendarPage({ data }: { data: AppData }) {
               </PanelGroup>
               <PanelGroup title="Home office" icon="🏠" empty="Nadie en home office">
                 {sel.ho.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.id} className={isMe(p) ? "is-me" : undefined}>
                     <Avatar person={p} color={color(p)} size="md" />
-                    <div>{p.name}</div>
+                    <div>
+                      {p.name} {isMe(p) && <span className="me-tag">Vos</span>}
+                    </div>
                   </li>
                 ))}
               </PanelGroup>
               <PanelGroup title="En la oficina" icon="🏢" empty="Nadie en la oficina">
                 {sel.office.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.id} className={isMe(p) ? "is-me" : undefined}>
                     <Avatar person={p} color={color(p)} size="md" />
-                    <div>{p.name}</div>
+                    <div>
+                      {p.name} {isMe(p) && <span className="me-tag">Vos</span>}
+                    </div>
                   </li>
                 ))}
               </PanelGroup>
@@ -448,11 +459,12 @@ export function CalendarPage({ data }: { data: AppData }) {
           {people.map((p) => (
             <button
               key={p.id}
-              className={`legend-person${personFilter === p.id ? " active" : ""}`}
+              className={`legend-person${personFilter === p.id ? " active" : ""}${isMe(p) ? " is-me" : ""}`}
               onClick={() => setPersonFilter(personFilter === p.id ? "" : p.id)}
               title="Filtrar el calendario por esta persona"
             >
               <Avatar person={p} color={color(p)} /> {p.name}
+              {isMe(p) && <span className="me-tag">Vos</span>}
             </button>
           ))}
         </div>

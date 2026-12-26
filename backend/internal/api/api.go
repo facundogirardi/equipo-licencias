@@ -286,7 +286,6 @@ func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, "solo podés cargar licencias para vos mismo")
 			return
 		}
-		status = model.LeaveStatusPending
 	}
 	if code, err := s.validateLeave(r.Context(), &in); err != nil {
 		writeErr(w, code, err.Error())
@@ -319,10 +318,6 @@ func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, "solo podés editar tus propias licencias")
 			return
 		}
-		if prev.Status != model.LeaveStatusPending {
-			writeErr(w, http.StatusForbidden, "no podés editar una licencia que ya fue aprobada")
-			return
-		}
 		in.PersonID = u.PersonID
 	}
 	if code, err := s.validateLeave(r.Context(), &in); err != nil {
@@ -348,10 +343,6 @@ func (s *Server) deleteLeave(w http.ResponseWriter, r *http.Request) {
 	if u.Role != model.RoleAdmin {
 		if u.PersonID == "" || prev.PersonID != u.PersonID {
 			writeErr(w, http.StatusForbidden, "solo podés eliminar tus propias licencias")
-			return
-		}
-		if prev.Status != model.LeaveStatusPending {
-			writeErr(w, http.StatusForbidden, "no podés eliminar una licencia que ya fue aprobada")
 			return
 		}
 	}

@@ -1,14 +1,36 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { DateInput } from "../components/DateInput";
-import type { AppData } from "../data";
-import { businessDays, eachDay, formatDate, isoWeekday, isWeekend, todayISO, WEEKDAY_NAMES } from "../dates";
-import type { Leave, LeaveInput, LeaveStatus, User } from "../types";
+import { dayStatus, type AppData } from "../data";
+import {
+  addDays,
+  businessDays,
+  eachDay,
+  formatDate,
+  isoWeekday,
+  isoWeekNumber,
+  isWeekend,
+  mondayOf,
+  MONTHS,
+  todayISO,
+  toISO,
+  WEEKDAY_NAMES,
+} from "../dates";
+import { firstName, initials, leaveIcon, personColor } from "../people";
+import type { Leave, LeaveInput, User } from "../types";
 
 const emptyForm = (personId = ""): LeaveInput => ({ personId, type: "Vacaciones", from: todayISO(), to: todayISO(), notes: "" });
+const shortMonth = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
+
+function weekLabel(monday: string): string {
+  const friday = addDays(monday, 4);
+  const d = (iso: string) => Number(iso.slice(8));
+  if (monday.slice(0, 7) === friday.slice(0, 7)) return `${d(monday)} – ${d(friday)} ${shortMonth(friday)} ${friday.slice(0, 4)}`;
+  return `${d(monday)} ${shortMonth(monday)} – ${d(friday)} ${shortMonth(friday)} ${friday.slice(0, 4)}`;
+}
 
 export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: User }) {
-  const { people, allPeople, leaves, leaveTypes, holidaysByDate, ensureYears, personName, reloadLeaves, isAdmin } = data;
+  const { people, allPeople, leaves, leaveTypes, holidaysByDate, teamHODays, schedule, ensureYears, personName, reloadLeaves, isAdmin } = data;
   const myPersonId = currentUser.personId || "";
   const defaultPersonId = isAdmin ? "" : myPersonId;
   const currentYear = new Date().getFullYear();
@@ -20,6 +42,15 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   const [filterPerson, setFilterPerson] = useState("");
   const [filterYear, setFilterYear] = useState(String(currentYear));
 
+  // vista rápida del equipo (semanal / mensual)
+  const today = todayISO();
+  const [teamView, setTeamView] = useState<"semana" | "mes">("semana");
+  const [cursor, setCursor] = useState(today);
+  const viewYear = Number(cursor.slice(0, 4));
+  const viewMonth = Number(cursor.slice(5, 7)) - 1;
+  const weekStart = mondayOf(cursor);
+  const monthPrefix = toISO(new Date(viewYear, viewMonth, 1)).slice(0, 7);
+
   // si cambia el usuario vinculado, mantener el formulario sincronizado para miembros
   useEffect(() => {
     if (!isAdmin && !editingId) {
@@ -27,12 +58,11 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
     }
   }, [isAdmin, myPersonId, editingId]);
 
-  const canModify = (l: Leave) => isAdmin || (!!myPersonId && l.personId === myPersonId && l.status === "pendiente");
-  const pendingLeaves = useMemo(() => leaves.filter((l) => l.status === "pendiente"), [leaves]);
+  const canModify = (l: Leave) => isAdmin || (!!myPersonId && l.personId === myPersonId);
 
-  // necesitamos los feriados de todos los años que tocan las licencias para contar días hábiles
+  // necesitamos los feriados de todos los años que tocan las licencias y la vista del equipo
   useEffect(() => {
-    const years = new Set<number>([Number(filterYear) || currentYear]);
+    const years = new Set<number>([Number(filterYear) || currentYear, viewYear]);
     for (const l of leaves) {
       years.add(Number(l.from.slice(0, 4)));
       years.add(Number(l.to.slice(0, 4)));
@@ -40,12 +70,12 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
     if (form.from) years.add(Number(form.from.slice(0, 4)));
     if (form.to) years.add(Number(form.to.slice(0, 4)));
     ensureYears(...[...years].filter((y) => y >= 2000 && y <= 2100));
-  }, [leaves, filterYear, form.from, form.to, ensureYears, currentYear]);
+  }, [leaves, filterYear, viewYear, form.from, form.to, ensureYears, currentYear]);
 
   const holidaySet = useMemo(() => new Set(holidaysByDate.keys()), [holidaysByDate]);
   const bd = (l: { from: string; to: string }) => (l.from && l.to && l.from <= l.to ? businessDays(l.from, l.to, holidaySet) : 0);
 
-  // ---- alertas del formulario: licencia que empieza/termina en día no hábil o incluye feriados ----
+  // ---- alertas del formulario ----
   const nonWorking = (d: string) => {
     if (holidaysByDate.has(d)) return `es feriado (${holidaysByDate.get(d)![0].name})`;
     if (isWeekend(d)) return `es ${WEEKDAY_NAMES[isoWeekday(d)].toLowerCase()}`;
@@ -81,12 +111,11 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
       (!filterYear || l.from.startsWith(filterYear) || l.to.startsWith(filterYear)),
   );
 
-  // Resumen: días hábiles aprobados por persona y tipo dentro del año filtrado
+  // Resumen: días hábiles por persona y tipo dentro del año filtrado
   const summary = useMemo(() => {
     if (!filterYear) return [];
     const rows = new Map<string, Map<string, number>>();
     for (const l of leaves) {
-      if (l.status === "pendiente") continue;
       const days = eachDay(l.from, l.to).filter((d) => d.startsWith(filterYear));
       if (days.length === 0) continue;
       const n = businessDays(days[0], days[days.length - 1], holidaySet);
@@ -98,6 +127,21 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
       .map(([pid, byType]) => ({ name: personName(pid), byType }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [leaves, filterYear, holidaySet, personName]);
+
+  const ids = useMemo(() => people.map((p) => p.id), [people]);
+  const color = (personId: string) => personColor(personId, ids);
+
+  const teamDays = useMemo(() => {
+    if (teamView === "semana") return eachDay(weekStart, addDays(weekStart, 4));
+    const first = toISO(new Date(viewYear, viewMonth, 1));
+    const last = toISO(new Date(viewYear, viewMonth + 1, 0));
+    return eachDay(mondayOf(first), addDays(mondayOf(last), 6)).filter((d) => !isWeekend(d));
+  }, [teamView, weekStart, viewYear, viewMonth]);
+
+  const moveCursor = (delta: number) => {
+    if (teamView === "semana") setCursor(addDays(weekStart, delta * 7));
+    else setCursor(toISO(new Date(viewYear, viewMonth + delta, 1)));
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -145,27 +189,14 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
     }
   }
 
-  async function changeStatus(l: Leave, status: LeaveStatus) {
-    setBusyId(l.id);
-    try {
-      await api.setLeaveStatus(l.id, status);
-      await reloadLeaves();
-    } catch (err) {
-      alert((err as Error).message);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   function exportCSV() {
     const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const lines = [
-      ["Persona", "Tipo", "Desde", "Hasta", "Días hábiles", "Estado", "Notas"].join(";"),
+      ["Persona", "Tipo", "Desde", "Hasta", "Días hábiles", "Notas"].join(";"),
       ...filtered.map((l) =>
-        [esc(personName(l.personId)), esc(l.type), formatDate(l.from), formatDate(l.to), bd(l), l.status, esc(l.notes)].join(";"),
+        [esc(personName(l.personId)), esc(l.type), formatDate(l.from), formatDate(l.to), bd(l), esc(l.notes)].join(";"),
       ),
     ];
-    // BOM para que Excel abra bien los acentos
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -187,18 +218,11 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <h1>Licencias</h1>
           <p className="muted">
             {isAdmin
-              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo. Solo las aprobadas aparecen en el calendario."
-              : "Cargá tus licencias. Quedan pendientes hasta que un administrador las apruebe."}
+              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo. Se aprueban automáticamente y aparecen en el calendario."
+              : "Cargá, editá o eliminá tus licencias. Se aprueban solas y se reflejan al instante en el calendario."}
           </p>
         </div>
       </div>
-
-      {isAdmin && pendingLeaves.length > 0 && (
-        <div className="capacity-note">
-          <strong>{pendingLeaves.length}</strong> solicitud{pendingLeaves.length === 1 ? "" : "es"} de licencia pendiente
-          {pendingLeaves.length === 1 ? "" : "s"} de aprobación. Usá el botón <strong>Aprobar</strong> en la planilla para que aparezcan en el calendario.
-        </div>
-      )}
 
       {people.length === 0 ? (
         <p className="muted">Primero agregá personas en la pestaña <a href="#equipo">Equipo</a>.</p>
@@ -208,7 +232,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         </div>
       ) : (
         <form className="card form-grid" onSubmit={submit}>
-          <h2>{editingId ? "Editar licencia" : isAdmin ? "Cargar licencia" : "Solicitar licencia"}</h2>
+          <h2>{editingId ? "Editar licencia" : "Cargar licencia"}</h2>
           <label>
             Persona
             <select
@@ -260,7 +284,6 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <div className="form-footer span-all">
             <span className="muted">
               {bd(form)} día{bd(form) === 1 ? "" : "s"} hábil{bd(form) === 1 ? "" : "es"} (sin findes ni feriados)
-              {!isAdmin && !editingId && " · queda pendiente de aprobación"}
             </span>
             {error && <span className="error">{error}</span>}
             <div className="spacer" />
@@ -277,10 +300,144 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
               </button>
             )}
             <button type="submit" disabled={saving}>
-              {editingId ? "Guardar cambios" : isAdmin ? "Agregar" : "Enviar solicitud"}
+              {editingId ? "Guardar cambios" : "Agregar"}
             </button>
           </div>
         </form>
+      )}
+
+      {/* ---------------- vista rápida del equipo y licencias ---------------- */}
+      {people.length > 0 && (
+        <div className="card team-overview">
+          <div className="section-head" style={{ margin: "0 0 0.75rem" }}>
+            <h2>
+              Cómo viene el equipo{" "}
+              {teamView === "semana" && <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>}
+              <span className="muted small" style={{ fontWeight: 500 }}>
+                {teamView === "semana" ? weekLabel(weekStart) : `${MONTHS[viewMonth]} ${viewYear}`}
+              </span>
+            </h2>
+            <div className="toolbar-actions">
+              <div className="segmented small-seg" role="tablist" aria-label="Vista del equipo">
+                <button type="button" role="tab" aria-selected={teamView === "semana"} className={teamView === "semana" ? "on" : ""} onClick={() => setTeamView("semana")}>
+                  Semana
+                </button>
+                <button type="button" role="tab" aria-selected={teamView === "mes"} className={teamView === "mes" ? "on" : ""} onClick={() => setTeamView("mes")}>
+                  Mes
+                </button>
+              </div>
+              <button type="button" className="secondary small-btn" onClick={() => moveCursor(-1)} aria-label="Anterior">
+                ‹
+              </button>
+              <button type="button" className="secondary small-btn" onClick={() => setCursor(today)}>
+                Hoy
+              </button>
+              <button type="button" className="secondary small-btn" onClick={() => moveCursor(1)} aria-label="Siguiente">
+                ›
+              </button>
+            </div>
+          </div>
+
+          {teamView === "semana" ? (
+            <div className="ov-week">
+              {teamDays.map((date) => {
+                const hol = holidaysByDate.get(date);
+                const teamHO = teamHODays.get(date);
+                const onLeave = people
+                  .map((p) => ({ p, s: dayStatus(date, p, schedule) }))
+                  .filter((x) => x.s.status === "leave");
+                const office = people.filter((p) => dayStatus(date, p, schedule).status === "office");
+                const ho = people.filter((p) => dayStatus(date, p, schedule).status === "homeoffice");
+                return (
+                  <div key={date} className={`ov-day${date === today ? " today" : ""}${hol ? " holiday" : ""}${teamHO && !hol ? " teamho" : ""}`}>
+                    <div className="ov-day-head">
+                      <span className="wk-wd">{WEEKDAY_NAMES[isoWeekday(date)].slice(0, 3)}</span>
+                      <span className="ov-day-num">{Number(date.slice(8))}</span>
+                      {date === today && <span className="wk-today-badge">Hoy</span>}
+                    </div>
+                    {hol ? (
+                      <div className="holiday-ribbon wrap">{hol[0].name}</div>
+                    ) : (
+                      <>
+                        {teamHO && <div className="teamho-ribbon wrap">🏠 {teamHO.name}</div>}
+                        <div className="cal-counts">
+                          <span className="mini-count mini-office">Ofi {office.length}</span>
+                          <span className="mini-count mini-ho">HO {ho.length}</span>
+                        </div>
+                        {onLeave.length > 0 ? (
+                          <ul className="ov-leaves">
+                            {onLeave.map(({ p, s }) => (
+                              <li key={p.id} className={p.id === myPersonId ? "is-me" : undefined}>
+                                <span className="avatar avatar-sm" style={{ background: color(p.id) }}>
+                                  {initials(p.name)}
+                                </span>
+                                <span className="wk-name">{firstName(p.name)}</span>
+                                <span className="wk-tag" title={s.leave!.type}>
+                                  {leaveIcon(s.leave!.type)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="small muted">Sin licencias</span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="ov-month">
+              {["Lun", "Mar", "Mié", "Jue", "Vie"].map((d) => (
+                <div key={d} className="cal-head">
+                  {d}
+                </div>
+              ))}
+              {teamDays.map((date) => {
+                const inMonth = date.startsWith(monthPrefix);
+                const hol = holidaysByDate.get(date);
+                const teamHO = teamHODays.get(date);
+                const onLeave = people
+                  .map((p) => ({ p, s: dayStatus(date, p, schedule) }))
+                  .filter((x) => x.s.status === "leave");
+                const officeCount = hol ? 0 : people.filter((p) => dayStatus(date, p, schedule).status === "office").length;
+                const hoCount = hol ? 0 : people.filter((p) => dayStatus(date, p, schedule).status === "homeoffice").length;
+                return (
+                  <div
+                    key={date}
+                    className={`ov-mcell${!inMonth ? " out" : ""}${date === today ? " today" : ""}${hol ? " holiday" : ""}${teamHO && !hol ? " teamho" : ""}`}
+                  >
+                    <div className="cal-day-top">
+                      <span className="cal-day-left">
+                        <strong className="ov-mnum">{Number(date.slice(8))}</strong>
+                        {isoWeekday(date) === 1 && <span className="cal-week-num">S{isoWeekNumber(date)}</span>}
+                      </span>
+                      {!hol && (
+                        <span className="cal-counts">
+                          <span className="mini-count mini-office">O {officeCount}</span>
+                          <span className="mini-count mini-ho">H {hoCount}</span>
+                        </span>
+                      )}
+                    </div>
+                    {hol && <div className="holiday-ribbon">{hol[0].name}</div>}
+                    {!hol && teamHO && <div className="teamho-ribbon">{teamHO.name}</div>}
+                    {onLeave.map(({ p, s }) => (
+                      <div
+                        key={p.id}
+                        className={`leave-bar${p.id === myPersonId ? " is-me" : ""}`}
+                        style={{ background: color(p.id) }}
+                        title={`${p.name}: ${s.leave!.type}`}
+                      >
+                        {leaveIcon(s.leave!.type)} {firstName(p.name)}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="toolbar">
@@ -318,7 +475,6 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
               <th>Desde</th>
               <th>Hasta</th>
               <th className="num">Días hábiles</th>
-              <th>Estado</th>
               <th>Notas</th>
               {showActions && <th />}
             </tr>
@@ -326,40 +482,26 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={showActions ? 8 : 7} className="muted center">
+                <td colSpan={showActions ? 7 : 6} className="muted center">
                   No hay licencias cargadas para este filtro.
                 </td>
               </tr>
             )}
             {filtered.map((l) => (
-              <tr key={l.id} className={editingId === l.id ? "editing" : l.status === "pendiente" ? "pending-row" : ""}>
-                <td>{personName(l.personId)}</td>
+              <tr key={l.id} className={editingId === l.id ? "editing" : l.personId === myPersonId ? "is-me-row" : ""}>
+                <td>
+                  {personName(l.personId)}
+                  {l.personId === myPersonId && <span className="me-tag" style={{ marginLeft: "0.35rem" }}>Vos</span>}
+                </td>
                 <td>
                   <span className="pill">{l.type}</span>
                 </td>
                 <td>{formatDate(l.from)}</td>
                 <td>{formatDate(l.to)}</td>
                 <td className="num">{bd(l)}</td>
-                <td>
-                  {l.status === "pendiente" ? (
-                    <span className="pill pill-pending">Pendiente</span>
-                  ) : (
-                    <span className="pill pill-approved">Aprobada</span>
-                  )}
-                </td>
                 <td className="notes">{l.notes}</td>
                 {showActions && (
                   <td className="actions">
-                    {isAdmin && l.status === "pendiente" && (
-                      <button className="small-btn accept-btn" disabled={busyId === l.id} onClick={() => changeStatus(l, "aprobada")}>
-                        ✓ Aprobar
-                      </button>
-                    )}
-                    {isAdmin && l.status === "aprobada" && (
-                      <button className="link warn" disabled={busyId === l.id} onClick={() => changeStatus(l, "pendiente")}>
-                        Pasar a pendiente
-                      </button>
-                    )}
                     {canModify(l) && (
                       <>
                         <button className="link" disabled={busyId === l.id} onClick={() => startEdit(l)}>
@@ -380,7 +522,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
 
       {summary.length > 0 && (
         <>
-          <h2>Resumen {filterYear} (días hábiles aprobados)</h2>
+          <h2>Resumen {filterYear} (días hábiles)</h2>
           <div className="table-wrap">
             <table>
               <thead>

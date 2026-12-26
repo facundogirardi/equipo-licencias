@@ -305,6 +305,54 @@ th.today { color: var(--primary); }
 .pill-pending { background: var(--leave-bg); color: var(--leave-fg); border: 1px solid color-mix(in srgb, var(--leave) 30%, transparent); }
 .pill-approved { background: var(--ho-bg); color: var(--ho-fg); }
 tr.pending-row td { background: color-mix(in srgb, var(--leave-bg) 35%, transparent); }
+tr.is-me-row td { background: color-mix(in srgb, var(--primary-soft) 55%, transparent); }
+
+/* ---------- resaltado del usuario logueado ---------- */
+.me-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.04rem 0.36rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--primary);
+  color: var(--on-primary);
+  flex-shrink: 0;
+}
+.wk-group li.is-me,
+.panel-group li.is-me,
+.ov-leaves li.is-me {
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-radius: 7px;
+  padding: 0.16rem 0.32rem;
+  font-weight: 650;
+  color: var(--primary-dark);
+}
+.leave-bar.is-me { box-shadow: 0 0 0 2px var(--primary); font-weight: 700; }
+button.legend-person.is-me { border-color: var(--primary); font-weight: 650; }
+
+/* ---------- vista rápida del equipo en Licencias ---------- */
+.team-overview { margin-top: 0.25rem; }
+.ov-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.55rem; }
+.ov-day { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.55rem 0.6rem; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.ov-day.today { border-color: var(--primary); background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface)); }
+.ov-day.holiday { background: var(--holiday-bg); border-color: color-mix(in srgb, var(--holiday) 24%, transparent); }
+.ov-day.teamho { background: var(--teamho-bg); border-color: color-mix(in srgb, var(--teamho) 24%, transparent); }
+.ov-day-head { display: flex; align-items: center; gap: 0.35rem; }
+.ov-day-num { font-weight: 750; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ov-leaves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.ov-leaves li { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; min-width: 0; }
+
+.ov-month { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.ov-mcell { background: var(--surface); min-height: 76px; padding: 0.38rem; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov-mcell.out { opacity: 0.38; }
+.ov-mcell.today { box-shadow: inset 0 0 0 2px var(--primary); }
+.ov-mcell.holiday { background: var(--holiday-bg); }
+.ov-mcell.teamho { background: var(--teamho-bg); }
+.ov-mnum { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 @media (prefers-color-scheme: dark) {
   .pill-trasladable { background: rgba(234, 88, 12, 0.16); color: #fdba74; }
   .pill-puente { background: rgba(124, 58, 237, 0.18); color: #c4b5fd; }
@@ -763,6 +811,8 @@ label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: poi
   .cal-title h1 { font-size: 1.28rem; min-width: 0; }
   .cal-title h1.week-title { font-size: 1.1rem; min-width: 0; }
   .week-view { grid-template-columns: 1fr 1fr; }
+  .ov-week { grid-template-columns: 1fr; }
+  .ov-mcell { min-height: 58px; padding: 0.25rem; }
   .wk-day { grid-column: 1 / -1; min-height: 0; }
   .wk-day.weekend { grid-column: auto; flex-direction: row; justify-content: center; padding: 0.45rem; }
   .wk-day.weekend .wk-head { flex-direction: row; gap: 0.35rem; align-items: baseline; }

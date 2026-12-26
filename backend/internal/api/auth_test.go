@@ -145,32 +145,22 @@ func TestRolesAndLeaves(t *testing.T) {
 	// el admin vincula el usuario "ana" con la persona Ana
 	a.want("PUT", "/api/users/ana", `{"name":"Ana","role":"member","personId":"`+p.ID+`","disabled":false}`, http.StatusOK)
 
-	// el miembro vinculado carga su licencia -> queda pendiente y puede editarla/eliminarla
+	// el miembro vinculado carga su licencia -> se aprueba sola y puede editarla/eliminarla
 	rec = m.want("POST", "/api/leaves", leave, http.StatusCreated)
 	var l struct {
 		ID     string
 		Status string
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &l)
-	if l.Status != "pendiente" {
-		t.Fatalf("licencia de miembro: status = %q, want pendiente", l.Status)
+	if l.Status != "aprobada" {
+		t.Fatalf("licencia de miembro: status = %q, want aprobada", l.Status)
 	}
 	m.want("PUT", "/api/leaves/"+l.ID, `{"personId":"`+p.ID+`","type":"Vacaciones","from":"2026-01-05","to":"2026-01-08","notes":"cambio"}`, http.StatusOK)
 
-	// el admin aprueba -> ya no puede editar ni borrar el miembro
-	m.want("POST", "/api/leaves/"+l.ID+"/status", `{"status":"aprobada"}`, http.StatusForbidden)
-	a.want("POST", "/api/leaves/"+l.ID+"/status", `{"status":"aprobada"}`, http.StatusOK)
-	m.want("PUT", "/api/leaves/"+l.ID, leave, http.StatusForbidden)
-	m.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusForbidden)
-
-	// el miembro no gestiona equipo ni usuarios
+	// el miembro no gestiona equipo ni usuarios ni cambia estados manualmente
+	m.want("POST", "/api/leaves/"+l.ID+"/status", `{"status":"pendiente"}`, http.StatusForbidden)
 	m.want("POST", "/api/people", `{"name":"Intruso"}`, http.StatusForbidden)
 	m.want("GET", "/api/users", "", http.StatusForbidden)
-	a.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusNoContent)
-
-	// el miembro puede borrar una propia mientras esté pendiente
-	rec = m.want("POST", "/api/leaves", leave, http.StatusCreated)
-	_ = json.Unmarshal(rec.Body.Bytes(), &l)
 	m.want("DELETE", "/api/leaves/"+l.ID, "", http.StatusNoContent)
 
 	if body := m.want("GET", "/api/me", "", http.StatusOK).Body.String(); !strings.Contains(body, `"role":"member"`) || strings.Contains(body, "passwordHash") {

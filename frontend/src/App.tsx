@@ -129,7 +129,7 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
           <LoadingState />
         ) : (
           <div key={tab} className="page-enter">
-            {tab === "calendario" && <CalendarPage data={data} />}
+            {tab === "calendario" && <CalendarPage data={data} currentUser={user} />}
             {tab === "licencias" && <LeavesPage data={data} currentUser={user} />}
             {tab === "homeoffice" && <HomeOfficePage data={data} />}
             {tab === "feriados" && <HolidaysPage data={data} />}
