@@ -92,17 +92,29 @@ export function useAppData(isAdmin: boolean): AppData {
   );
 
   useEffect(() => {
-    Promise.all([
-      reloadPeople(),
-      reloadLeaves(),
-      reloadHOExceptions(),
-      reloadAlertAcks(),
-      api.leaveTypes().then((t) => setLeaveTypes(t ?? [])),
-      api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })),
-    ])
+    const refresh = () =>
+      Promise.all([
+        reloadPeople(),
+        reloadLeaves(),
+        reloadHOExceptions(),
+        reloadAlertAcks(),
+        api.getSettings().then((s) => setSettings({ ...DEFAULT_SETTINGS, ...s })),
+      ]);
+    Promise.all([refresh(), api.leaveTypes().then((t) => setLeaveTypes(t ?? []))])
       .catch((e) => setError(String(e.message ?? e)))
       .finally(() => setLoading(false));
     ensureYears(new Date().getFullYear());
+
+    // refrescar automáticamente al volver a la pestaña/app para ver cambios hechos por otros usuarios
+    const onFocus = () => {
+      if (document.visibilityState === "visible") refresh().catch(() => {});
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [reloadPeople, reloadLeaves, reloadHOExceptions, reloadAlertAcks, ensureYears]);
 
   const { holidaysByDate, teamHODays } = useMemo(() => {
