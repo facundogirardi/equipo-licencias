@@ -47,12 +47,14 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Name     string `json:"name"`
 		Role     string `json:"role"`
+		PersonID string `json:"personId"`
 		Password string `json:"password"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	in.Username = strings.ToLower(strings.TrimSpace(in.Username))
+	in.PersonID = strings.TrimSpace(in.PersonID)
 	if !validUsername(in.Username) {
 		writeErr(w, http.StatusBadRequest, "el usuario debe tener entre 2 y 40 caracteres: letras minúsculas, números, punto, guion o guion bajo")
 		return
@@ -66,12 +68,22 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "rol inválido")
 		return
 	}
+	if in.PersonID != "" {
+		if _, err := s.Store.GetPerson(r.Context(), in.PersonID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusBadRequest, "la persona vinculada no existe")
+				return
+			}
+			internalErr(w, err)
+			return
+		}
+	}
 	if err := validatePassword(in.Username, in.Password); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	u := model.User{
-		Username: in.Username, Name: name, Role: in.Role,
+		Username: in.Username, Name: name, Role: in.Role, PersonID: in.PersonID,
 		PasswordHash: hashPassword(in.Password), MustChange: true, CreatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.CreateUser(r.Context(), u); err != nil {
@@ -103,6 +115,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name     string `json:"name"`
 		Role     string `json:"role"`
+		PersonID string `json:"personId"`
 		Disabled bool   `json:"disabled"`
 	}
 	if !decode(w, r, &in) {
@@ -121,6 +134,17 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "rol inválido")
 		return
 	}
+	in.PersonID = strings.TrimSpace(in.PersonID)
+	if in.PersonID != "" {
+		if _, err := s.Store.GetPerson(r.Context(), in.PersonID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusBadRequest, "la persona vinculada no existe")
+				return
+			}
+			internalErr(w, err)
+			return
+		}
+	}
 	if me, _ := userFrom(r.Context()); me.Username == u.Username && (in.Disabled || in.Role != model.RoleAdmin) {
 		writeErr(w, http.StatusBadRequest, "no podés quitarte el rol de administrador ni deshabilitarte a vos mismo")
 		return
@@ -128,7 +152,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	if in.Disabled && !u.Disabled {
 		u.SessionVersion++ // lo saca de inmediato
 	}
-	u.Name, u.Role, u.Disabled = name, in.Role, in.Disabled
+	u.Name, u.Role, u.PersonID, u.Disabled = name, in.Role, in.PersonID, in.Disabled
 	if err := s.Store.UpdateUser(r.Context(), u); err != nil {
 		storeErr(w, err)
 		return

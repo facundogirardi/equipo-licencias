@@ -34,8 +34,15 @@ type Leave struct {
 	From      string    `json:"from" firestore:"from"`
 	To        string    `json:"to" firestore:"to"`
 	Notes     string    `json:"notes" firestore:"notes"`
+	Status    string    `json:"status" firestore:"status"` // pendiente | aprobada (vacío = aprobada)
 	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
 }
+
+// Estados de una licencia.
+const (
+	LeaveStatusPending  = "pendiente"
+	LeaveStatusApproved = "aprobada"
+)
 
 // ExtraHoliday es un día cargado a mano: un feriado / día no laborable (ej: Día del Bancario)
 // o, con Kind = DayKindHomeOffice, un día hábil en que todo el equipo hace home office
@@ -99,6 +106,8 @@ type User struct {
 	Username     string `json:"username" firestore:"-"`
 	Name         string `json:"name" firestore:"name"`
 	Role         string `json:"role" firestore:"role"`
+	// PersonID vincula la cuenta con una persona del equipo (opcional).
+	PersonID     string `json:"personId" firestore:"personId"`
 	PasswordHash string `json:"passwordHash" firestore:"passwordHash"`
 	MustChange   bool   `json:"mustChange" firestore:"mustChange"`
 	Disabled     bool   `json:"disabled" firestore:"disabled"`

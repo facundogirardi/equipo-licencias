@@ -53,8 +53,9 @@ func (s *Server) Handler(staticDir string) http.Handler {
 	mux.HandleFunc("GET /api/leave-types", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, model.LeaveTypes) })
 	mux.HandleFunc("GET /api/leaves", s.listLeaves)
 	mux.HandleFunc("POST /api/leaves", s.createLeave)
-	mux.HandleFunc("PUT /api/leaves/{id}", s.adminOnly(s.updateLeave))
-	mux.HandleFunc("DELETE /api/leaves/{id}", s.adminOnly(s.deleteLeave))
+	mux.HandleFunc("PUT /api/leaves/{id}", s.updateLeave)
+	mux.HandleFunc("DELETE /api/leaves/{id}", s.deleteLeave)
+	mux.HandleFunc("POST /api/leaves/{id}/status", s.adminOnly(s.setLeaveStatus))
 
 	mux.HandleFunc("GET /api/holidays", s.listHolidays)
 	mux.HandleFunc("POST /api/holidays/extra", s.adminOnly(s.createExtraHoliday))
@@ -234,11 +235,35 @@ func (s *Server) validateLeave(ctx context.Context, in *leaveInput) (int, error)
 	return 0, nil
 }
 
+func normalizeLeaveStatus(s string) string {
+	if s == model.LeaveStatusPending {
+		return model.LeaveStatusPending
+	}
+	return model.LeaveStatusApproved
+}
+
+func (s *Server) findLeave(ctx context.Context, id string) (model.Leave, error) {
+	leaves, err := s.Store.ListLeaves(ctx)
+	if err != nil {
+		return model.Leave{}, err
+	}
+	for _, l := range leaves {
+		if l.ID == id {
+			l.Status = normalizeLeaveStatus(l.Status)
+			return l, nil
+		}
+	}
+	return model.Leave{}, store.ErrNotFound
+}
+
 func (s *Server) listLeaves(w http.ResponseWriter, r *http.Request) {
 	leaves, err := s.Store.ListLeaves(r.Context())
 	if err != nil {
 		internalErr(w, err)
 		return
+	}
+	for i := range leaves {
+		leaves[i].Status = normalizeLeaveStatus(leaves[i].Status)
 	}
 	sort.Slice(leaves, func(i, j int) bool { return leaves[i].From > leaves[j].From })
 	writeJSON(w, http.StatusOK, leaves)
@@ -249,12 +274,26 @@ func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	u, _ := userFrom(r.Context())
+	isAdmin := u.Role == model.RoleAdmin
+	status := model.LeaveStatusApproved
+	if !isAdmin {
+		if u.PersonID == "" {
+			writeErr(w, http.StatusForbidden, "tu usuario no está vinculado a ninguna persona del equipo")
+			return
+		}
+		if in.PersonID != u.PersonID {
+			writeErr(w, http.StatusForbidden, "solo podés cargar licencias para vos mismo")
+			return
+		}
+		status = model.LeaveStatusPending
+	}
 	if code, err := s.validateLeave(r.Context(), &in); err != nil {
 		writeErr(w, code, err.Error())
 		return
 	}
 	l, err := s.Store.CreateLeave(r.Context(), model.Leave{
-		PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes, CreatedAt: time.Now().UTC(),
+		PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes, Status: status, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		internalErr(w, err)
@@ -264,15 +303,33 @@ func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	var in leaveInput
 	if !decode(w, r, &in) {
 		return
+	}
+	prev, err := s.findLeave(r.Context(), id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin {
+		if u.PersonID == "" || prev.PersonID != u.PersonID {
+			writeErr(w, http.StatusForbidden, "solo podés editar tus propias licencias")
+			return
+		}
+		if prev.Status != model.LeaveStatusPending {
+			writeErr(w, http.StatusForbidden, "no podés editar una licencia que ya fue aprobada")
+			return
+		}
+		in.PersonID = u.PersonID
 	}
 	if code, err := s.validateLeave(r.Context(), &in); err != nil {
 		writeErr(w, code, err.Error())
 		return
 	}
-	l := model.Leave{ID: r.PathValue("id"), PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes}
+	l := model.Leave{ID: id, PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes, Status: prev.Status}
 	if err := s.Store.UpdateLeave(r.Context(), l); err != nil {
 		storeErr(w, err)
 		return
@@ -281,11 +338,53 @@ func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteLeave(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteLeave(r.Context(), r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	prev, err := s.findLeave(r.Context(), id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin {
+		if u.PersonID == "" || prev.PersonID != u.PersonID {
+			writeErr(w, http.StatusForbidden, "solo podés eliminar tus propias licencias")
+			return
+		}
+		if prev.Status != model.LeaveStatusPending {
+			writeErr(w, http.StatusForbidden, "no podés eliminar una licencia que ya fue aprobada")
+			return
+		}
+	}
+	if err := s.Store.DeleteLeave(r.Context(), id); err != nil {
 		storeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) setLeaveStatus(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var in struct {
+		Status string `json:"status"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Status != model.LeaveStatusApproved && in.Status != model.LeaveStatusPending {
+		writeErr(w, http.StatusBadRequest, "estado inválido")
+		return
+	}
+	l, err := s.findLeave(r.Context(), id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	l.Status = in.Status
+	if err := s.Store.UpdateLeave(r.Context(), l); err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
 }
 
 // ---------- feriados ----------

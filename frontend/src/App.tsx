@@ -124,13 +124,13 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
       <main className="content">
         {data.error && <div className="alert">⚠ {data.error}</div>}
         {tab === "usuarios" ? (
-          <UsersPage me={user} />
+          <UsersPage me={user} people={data.allPeople} />
         ) : data.loading ? (
           <LoadingState />
         ) : (
           <div key={tab} className="page-enter">
             {tab === "calendario" && <CalendarPage data={data} />}
-            {tab === "licencias" && <LeavesPage data={data} />}
+            {tab === "licencias" && <LeavesPage data={data} currentUser={user} />}
             {tab === "homeoffice" && <HomeOfficePage data={data} />}
             {tab === "feriados" && <HolidaysPage data={data} />}
             {tab === "equipo" && <TeamPage data={data} />}

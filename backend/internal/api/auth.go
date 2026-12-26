@@ -312,6 +312,7 @@ type userView struct {
 	Username   string    `json:"username"`
 	Name       string    `json:"name"`
 	Role       string    `json:"role"`
+	PersonID   string    `json:"personId"`
 	MustChange bool      `json:"mustChange"`
 	Disabled   bool      `json:"disabled"`
 	CreatedAt  time.Time `json:"createdAt"`
@@ -319,7 +320,7 @@ type userView struct {
 }
 
 func view(u model.User) userView {
-	return userView{u.Username, u.Name, u.Role, u.MustChange, u.Disabled, u.CreatedAt, u.LastLogin}
+	return userView{u.Username, u.Name, u.Role, u.PersonID, u.MustChange, u.Disabled, u.CreatedAt, u.LastLogin}
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {

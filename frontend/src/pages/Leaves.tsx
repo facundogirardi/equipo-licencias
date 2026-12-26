@@ -3,27 +3,32 @@ import { api } from "../api";
 import { DateInput } from "../components/DateInput";
 import type { AppData } from "../data";
 import { businessDays, eachDay, formatDate, isoWeekday, isWeekend, todayISO, WEEKDAY_NAMES } from "../dates";
-import type { Leave, LeaveInput } from "../types";
+import type { Leave, LeaveInput, LeaveStatus, User } from "../types";
 
-const emptyForm = (): LeaveInput => ({ personId: "", type: "Vacaciones", from: todayISO(), to: todayISO(), notes: "" });
+const emptyForm = (personId = ""): LeaveInput => ({ personId, type: "Vacaciones", from: todayISO(), to: todayISO(), notes: "" });
 
-export function LeavesPage({ data }: { data: AppData }) {
+export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: User }) {
   const { people, allPeople, leaves, leaveTypes, holidaysByDate, ensureYears, personName, reloadLeaves, isAdmin } = data;
+  const myPersonId = currentUser.personId || "";
+  const defaultPersonId = isAdmin ? "" : myPersonId;
   const currentYear = new Date().getFullYear();
-  const [form, setForm] = useState<LeaveInput>(emptyForm);
+  const [form, setForm] = useState<LeaveInput>(() => emptyForm(defaultPersonId));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [filterPerson, setFilterPerson] = useState("");
   const [filterYear, setFilterYear] = useState(String(currentYear));
 
-  // si se cierra la sesión de admin a mitad de una edición, volver al modo "cargar"
+  // si cambia el usuario vinculado, mantener el formulario sincronizado para miembros
   useEffect(() => {
-    if (!isAdmin && editingId) {
-      setEditingId(null);
-      setForm(emptyForm());
+    if (!isAdmin && !editingId) {
+      setForm((f) => (f.personId === myPersonId ? f : { ...f, personId: myPersonId }));
     }
-  }, [isAdmin, editingId]);
+  }, [isAdmin, myPersonId, editingId]);
+
+  const canModify = (l: Leave) => isAdmin || (!!myPersonId && l.personId === myPersonId && l.status === "pendiente");
+  const pendingLeaves = useMemo(() => leaves.filter((l) => l.status === "pendiente"), [leaves]);
 
   // necesitamos los feriados de todos los años que tocan las licencias para contar días hábiles
   useEffect(() => {
@@ -76,11 +81,12 @@ export function LeavesPage({ data }: { data: AppData }) {
       (!filterYear || l.from.startsWith(filterYear) || l.to.startsWith(filterYear)),
   );
 
-  // Resumen: días hábiles por persona y tipo dentro del año filtrado
+  // Resumen: días hábiles aprobados por persona y tipo dentro del año filtrado
   const summary = useMemo(() => {
     if (!filterYear) return [];
     const rows = new Map<string, Map<string, number>>();
     for (const l of leaves) {
+      if (l.status === "pendiente") continue;
       const days = eachDay(l.from, l.to).filter((d) => d.startsWith(filterYear));
       if (days.length === 0) continue;
       const n = businessDays(days[0], days[days.length - 1], holidaySet);
@@ -96,16 +102,18 @@ export function LeavesPage({ data }: { data: AppData }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!form.personId) return setError("Elegí una persona");
+    const personId = isAdmin ? form.personId : myPersonId;
+    if (!personId) return setError("Elegí una persona");
     if (!form.from || !form.to) return setError("Completá las fechas (DD/MM/AAAA)");
     if (edgeProblems.length > 0 && !confirm(`Atención:\n\n${formWarnings.join("\n")}\n\n¿Querés cargar la licencia igual?`)) return;
     if (form.to < form.from) return setError("La fecha 'hasta' no puede ser anterior a 'desde'");
     setSaving(true);
     try {
-      if (editingId) await api.updateLeave(editingId, form);
-      else await api.createLeave(form);
+      const payload = { ...form, personId };
+      if (editingId) await api.updateLeave(editingId, payload);
+      else await api.createLeave(payload);
       await reloadLeaves();
-      setForm({ ...emptyForm(), personId: form.personId });
+      setForm(emptyForm(isAdmin ? personId : myPersonId));
       setEditingId(null);
     } catch (err) {
       setError((err as Error).message);
@@ -122,24 +130,43 @@ export function LeavesPage({ data }: { data: AppData }) {
 
   async function remove(l: Leave) {
     if (!confirm(`¿Eliminar la licencia de ${personName(l.personId)} (${formatDate(l.from)} – ${formatDate(l.to)})?`)) return;
+    setBusyId(l.id);
     try {
       await api.deleteLeave(l.id);
+      if (editingId === l.id) {
+        setEditingId(null);
+        setForm(emptyForm(defaultPersonId));
+      }
       await reloadLeaves();
     } catch (err) {
       alert((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function changeStatus(l: Leave, status: LeaveStatus) {
+    setBusyId(l.id);
+    try {
+      await api.setLeaveStatus(l.id, status);
+      await reloadLeaves();
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setBusyId(null);
     }
   }
 
   function exportCSV() {
     const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const lines = [
-      ["Persona", "Tipo", "Desde", "Hasta", "Días hábiles", "Notas"].join(";"),
+      ["Persona", "Tipo", "Desde", "Hasta", "Días hábiles", "Estado", "Notas"].join(";"),
       ...filtered.map((l) =>
-        [esc(personName(l.personId)), esc(l.type), formatDate(l.from), formatDate(l.to), bd(l), esc(l.notes)].join(";"),
+        [esc(personName(l.personId)), esc(l.type), formatDate(l.from), formatDate(l.to), bd(l), l.status, esc(l.notes)].join(";"),
       ),
     ];
     // BOM para que Excel abra bien los acentos
-    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `licencias-${filterYear || "todas"}.csv`;
@@ -147,32 +174,56 @@ export function LeavesPage({ data }: { data: AppData }) {
     URL.revokeObjectURL(a.href);
   }
 
+  const formPeople = isAdmin
+    ? allPeople.filter((p) => !p.inactive || p.id === form.personId)
+    : allPeople.filter((p) => p.id === myPersonId);
+
+  const showActions = isAdmin || filtered.some((l) => canModify(l));
+
   return (
     <section>
       <div className="page-head">
         <div>
           <h1>Licencias</h1>
-          <p className="muted">Vacaciones, enfermedad, estudio y demás ausencias del equipo.</p>
+          <p className="muted">
+            {isAdmin
+              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo. Solo las aprobadas aparecen en el calendario."
+              : "Cargá tus licencias. Quedan pendientes hasta que un administrador las apruebe."}
+          </p>
         </div>
       </div>
 
+      {isAdmin && pendingLeaves.length > 0 && (
+        <div className="capacity-note">
+          <strong>{pendingLeaves.length}</strong> solicitud{pendingLeaves.length === 1 ? "" : "es"} de licencia pendiente
+          {pendingLeaves.length === 1 ? "" : "s"} de aprobación. Usá el botón <strong>Aprobar</strong> en la planilla para que aparezcan en el calendario.
+        </div>
+      )}
+
       {people.length === 0 ? (
         <p className="muted">Primero agregá personas en la pestaña <a href="#equipo">Equipo</a>.</p>
+      ) : !isAdmin && !myPersonId ? (
+        <div className="readonly-notice">
+          Tu usuario todavía no está vinculado a ninguna persona del equipo. Pedile a un administrador que lo vincule en <strong>Equipo</strong> para poder cargar tus licencias.
+        </div>
       ) : (
         <form className="card form-grid" onSubmit={submit}>
-          <h2>{editingId ? "Editar licencia" : "Cargar licencia"}</h2>
+          <h2>{editingId ? "Editar licencia" : isAdmin ? "Cargar licencia" : "Solicitar licencia"}</h2>
           <label>
             Persona
-            <select value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })} required>
-              <option value="">— Elegir —</option>
-              {allPeople
-                .filter((p) => !p.inactive || p.id === form.personId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.inactive ? " (desactivada)" : ""}
-                  </option>
-                ))}
+            <select
+              value={isAdmin ? form.personId : myPersonId}
+              disabled={!isAdmin}
+              onChange={(e) => setForm({ ...form, personId: e.target.value })}
+              required
+            >
+              {isAdmin && <option value="">— Elegir —</option>}
+              {formPeople.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.inactive ? " (desactivada)" : ""}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -209,6 +260,7 @@ export function LeavesPage({ data }: { data: AppData }) {
           <div className="form-footer span-all">
             <span className="muted">
               {bd(form)} día{bd(form) === 1 ? "" : "s"} hábil{bd(form) === 1 ? "" : "es"} (sin findes ni feriados)
+              {!isAdmin && !editingId && " · queda pendiente de aprobación"}
             </span>
             {error && <span className="error">{error}</span>}
             <div className="spacer" />
@@ -218,14 +270,14 @@ export function LeavesPage({ data }: { data: AppData }) {
                 className="secondary"
                 onClick={() => {
                   setEditingId(null);
-                  setForm(emptyForm());
+                  setForm(emptyForm(defaultPersonId));
                 }}
               >
                 Cancelar
               </button>
             )}
             <button type="submit" disabled={saving}>
-              {editingId ? "Guardar cambios" : "Agregar"}
+              {editingId ? "Guardar cambios" : isAdmin ? "Agregar" : "Enviar solicitud"}
             </button>
           </div>
         </form>
@@ -266,20 +318,21 @@ export function LeavesPage({ data }: { data: AppData }) {
               <th>Desde</th>
               <th>Hasta</th>
               <th className="num">Días hábiles</th>
+              <th>Estado</th>
               <th>Notas</th>
-              {isAdmin && <th />}
+              {showActions && <th />}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={isAdmin ? 7 : 6} className="muted center">
+                <td colSpan={showActions ? 8 : 7} className="muted center">
                   No hay licencias cargadas para este filtro.
                 </td>
               </tr>
             )}
             {filtered.map((l) => (
-              <tr key={l.id} className={editingId === l.id ? "editing" : ""}>
+              <tr key={l.id} className={editingId === l.id ? "editing" : l.status === "pendiente" ? "pending-row" : ""}>
                 <td>{personName(l.personId)}</td>
                 <td>
                   <span className="pill">{l.type}</span>
@@ -287,15 +340,36 @@ export function LeavesPage({ data }: { data: AppData }) {
                 <td>{formatDate(l.from)}</td>
                 <td>{formatDate(l.to)}</td>
                 <td className="num">{bd(l)}</td>
+                <td>
+                  {l.status === "pendiente" ? (
+                    <span className="pill pill-pending">Pendiente</span>
+                  ) : (
+                    <span className="pill pill-approved">Aprobada</span>
+                  )}
+                </td>
                 <td className="notes">{l.notes}</td>
-                {isAdmin && (
+                {showActions && (
                   <td className="actions">
-                    <button className="link" onClick={() => startEdit(l)}>
-                      Editar
-                    </button>
-                    <button className="link danger" onClick={() => remove(l)}>
-                      Eliminar
-                    </button>
+                    {isAdmin && l.status === "pendiente" && (
+                      <button className="small-btn accept-btn" disabled={busyId === l.id} onClick={() => changeStatus(l, "aprobada")}>
+                        ✓ Aprobar
+                      </button>
+                    )}
+                    {isAdmin && l.status === "aprobada" && (
+                      <button className="link warn" disabled={busyId === l.id} onClick={() => changeStatus(l, "pendiente")}>
+                        Pasar a pendiente
+                      </button>
+                    )}
+                    {canModify(l) && (
+                      <>
+                        <button className="link" disabled={busyId === l.id} onClick={() => startEdit(l)}>
+                          Editar
+                        </button>
+                        <button className="link danger" disabled={busyId === l.id} onClick={() => remove(l)}>
+                          Eliminar
+                        </button>
+                      </>
+                    )}
                   </td>
                 )}
               </tr>
@@ -306,7 +380,7 @@ export function LeavesPage({ data }: { data: AppData }) {
 
       {summary.length > 0 && (
         <>
-          <h2>Resumen {filterYear} (días hábiles)</h2>
+          <h2>Resumen {filterYear} (días hábiles aprobados)</h2>
           <div className="table-wrap">
             <table>
               <thead>

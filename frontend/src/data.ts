@@ -68,7 +68,10 @@ export function useAppData(isAdmin: boolean): AppData {
     // por si el backend manda null en vez de []
     setPeople(list.map((p) => ({ ...p, homeOfficeDays: p.homeOfficeDays ?? [], workMode: p.workMode || "estandar", inactive: !!p.inactive })));
   }, []);
-  const reloadLeaves = useCallback(async () => setLeaves((await api.listLeaves()) ?? []), []);
+  const reloadLeaves = useCallback(
+    async () => setLeaves(((await api.listLeaves()) ?? []).map((l) => ({ ...l, status: l.status === "pendiente" ? "pendiente" : "aprobada" }))),
+    [],
+  );
   const reloadAlertAcks = useCallback(async () => setAlertAcks((await api.listAlertAcks()) ?? []), []);
   const reloadHOExceptions = useCallback(async () => setHOExceptions((await api.listHOExceptions()) ?? []), []);
   const reloadHolidays = useCallback(async (year: number) => {
@@ -119,7 +122,8 @@ export function useAppData(isAdmin: boolean): AppData {
 
   const schedule = useMemo<Schedule>(
     () => ({
-      leaves,
+      // en el calendario y home office solo se cuentan las licencias aprobadas
+      leaves: leaves.filter((l) => l.status !== "pendiente"),
       holidaysByDate,
       teamHODays,
       exceptions: new Map(hoExceptions.map((e) => [e.id, e])),

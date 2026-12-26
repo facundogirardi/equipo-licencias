@@ -302,6 +302,9 @@ th.today { color: var(--primary); }
 .pill-homeoffice { background: var(--teamho-bg); color: var(--teamho-fg); }
 .pill-mode-remoto { background: var(--ho-bg); color: var(--ho-fg); }
 .pill-mode-un-dia { background: var(--teamho-bg); color: var(--teamho-fg); }
+.pill-pending { background: var(--leave-bg); color: var(--leave-fg); border: 1px solid color-mix(in srgb, var(--leave) 30%, transparent); }
+.pill-approved { background: var(--ho-bg); color: var(--ho-fg); }
+tr.pending-row td { background: color-mix(in srgb, var(--leave-bg) 35%, transparent); }
 @media (prefers-color-scheme: dark) {
   .pill-trasladable { background: rgba(234, 88, 12, 0.16); color: #fdba74; }
   .pill-puente { background: rgba(124, 58, 237, 0.18); color: #c4b5fd; }
@@ -374,7 +377,7 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 .stat-holiday .stat-icon { background: var(--holiday-bg); color: var(--holiday-fg); }
 
 /* ---------- calendario: vista semanal ---------- */
-.cal-title h1.week-title { min-width: 14ch; font-size: 1.4rem; }
+.cal-title h1.week-title { min-width: 14ch; font-size: 1.4rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; flex-wrap: wrap; }
 .week-title-meta { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; margin-bottom: 0.1rem; }
 .week-num-pill {
   display: inline-flex;
@@ -392,8 +395,8 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 .small-title { display: inline-block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 650; }
 .week-view {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.34fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
   margin-bottom: 0.85rem;
 }
 .wk-day { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; min-height: 250px; }
@@ -438,7 +441,7 @@ button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--t
 
 .calendar {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.38fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--border);
   gap: 1px;
   border: 1px solid var(--border);
@@ -769,7 +772,7 @@ label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: poi
   .week-view .holiday-ribbon.wrap, .week-view .teamho-ribbon.wrap { font-size: 0.78rem; height: auto; padding: 0.18rem 0.45rem; border-radius: 6px; }
   .cal-head { padding: 0.45rem 0; font-size: 0.64rem; letter-spacing: 0.03em; }
   .calendar .cal-day { min-height: 70px; padding: 0.25rem; gap: 2px; }
-  .calendar { grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.48fr)); }
+  .calendar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .calendar .cal-day.weekend .cal-num { font-size: 0.72rem; min-width: 0; }
   .cal-num { font-size: 0.88rem; min-width: 1.6rem; height: 1.6rem; }
   .ho-count, .cal-counts, .cal-week-num { display: none; }

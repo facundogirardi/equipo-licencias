@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { genPassword } from "../components/Auth";
-import type { Role, User } from "../types";
+import type { Person, Role, User } from "../types";
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", member: "Miembro" };
 
@@ -11,10 +11,10 @@ const fmt = (iso: string) => {
 };
 
 /** Alta y administración de usuarios. Solo la ven los administradores. */
-export function UsersPage({ me }: { me: User }) {
+export function UsersPage({ me, people }: { me: User; people: Person[] }) {
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ username: "", name: "", role: "member" as Role, password: genPassword() });
+  const [form, setForm] = useState({ username: "", name: "", role: "member" as Role, personId: "", password: genPassword() });
   const [saving, setSaving] = useState(false);
   // contraseña recién creada o reseteada, para mostrarla una sola vez
   const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
@@ -31,7 +31,7 @@ export function UsersPage({ me }: { me: User }) {
     try {
       const u = await api.createUser({ ...form, username: form.username.trim().toLowerCase() });
       setShown({ username: u.username, password: form.password });
-      setForm({ username: "", name: "", role: "member", password: genPassword() });
+      setForm({ username: "", name: "", role: "member", personId: "", password: genPassword() });
       await reload();
     } catch (err) {
       setError((err as Error).message);
@@ -99,6 +99,17 @@ export function UsersPage({ me }: { me: User }) {
           </select>
         </label>
         <label>
+          Persona del equipo
+          <select value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })}>
+            <option value="">— Sin vincular —</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Contraseña temporal
           <input value={form.password} required minLength={10} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </label>
@@ -116,6 +127,7 @@ export function UsersPage({ me }: { me: User }) {
               <th>Usuario</th>
               <th>Nombre</th>
               <th>Rol</th>
+              <th>Persona</th>
               <th>Estado</th>
               <th>Último ingreso</th>
               <th />
@@ -135,11 +147,24 @@ export function UsersPage({ me }: { me: User }) {
                     <select
                       value={u.role}
                       disabled={self}
-                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: e.target.value as Role, disabled: u.disabled }))}
+                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: e.target.value as Role, personId: u.personId, disabled: u.disabled }))}
                     >
                       {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      value={u.personId || ""}
+                      onChange={(e) => act(() => api.updateUser(u.username, { name: u.name, role: u.role, personId: e.target.value, disabled: u.disabled }))}
+                    >
+                      <option value="">— Sin vincular —</option>
+                      {people.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
                         </option>
                       ))}
                     </select>
@@ -154,7 +179,7 @@ export function UsersPage({ me }: { me: User }) {
                         <button className="link" onClick={() => reset(u)}>
                           Resetear clave
                         </button>
-                        <button className="link" onClick={() => act(() => api.updateUser(u.username, { name: u.name, role: u.role, disabled: !u.disabled }))}>
+                        <button className="link" onClick={() => act(() => api.updateUser(u.username, { name: u.name, role: u.role, personId: u.personId, disabled: !u.disabled }))}>
                           {u.disabled ? "Habilitar" : "Deshabilitar"}
                         </button>
                         <button

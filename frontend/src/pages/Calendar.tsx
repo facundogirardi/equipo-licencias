@@ -27,13 +27,13 @@ type View = "semana" | "mes";
 
 const shortMonth = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 
-/** "21 – 27 dic 2026" o, si la semana cruza de mes, "28 dic – 3 ene 2027". */
+/** "21 – 25 dic 2026" o, si la semana cruza de mes, "28 dic – 1 ene 2027". */
 function weekTitle(monday: string): string {
-  const sunday = addDays(monday, 6);
+  const friday = addDays(monday, 4);
   const d = (iso: string) => Number(iso.slice(8));
-  if (monday.slice(0, 7) === sunday.slice(0, 7)) return `${d(monday)} – ${d(sunday)} ${shortMonth(sunday)} ${sunday.slice(0, 4)}`;
-  const y = monday.slice(0, 4) === sunday.slice(0, 4) ? "" : ` ${monday.slice(0, 4)}`;
-  return `${d(monday)} ${shortMonth(monday)}${y} – ${d(sunday)} ${shortMonth(sunday)} ${sunday.slice(0, 4)}`;
+  if (monday.slice(0, 7) === friday.slice(0, 7)) return `${d(monday)} – ${d(friday)} ${shortMonth(friday)} ${friday.slice(0, 4)}`;
+  const y = monday.slice(0, 4) === friday.slice(0, 4) ? "" : ` ${monday.slice(0, 4)}`;
+  return `${d(monday)} ${shortMonth(monday)}${y} – ${d(friday)} ${shortMonth(friday)} ${friday.slice(0, 4)}`;
 }
 
 export function CalendarPage({ data }: { data: AppData }) {
@@ -43,7 +43,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   const [cursor, setCursor] = useState(today);
   const [personFilter, setPersonFilter] = useState("");
   const [selected, setSelected] = useState(today);
-  const { ensureYears, people, leaves, holidaysByDate, teamHODays, schedule, settings } = data;
+  const { ensureYears, people, holidaysByDate, teamHODays, schedule, settings } = data;
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7)) - 1; // 0-11
   const weekStart = mondayOf(cursor);
@@ -63,7 +63,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   const days = useMemo(() => {
     const first = toISO(new Date(year, month, 1));
     const last = toISO(new Date(year, month + 1, 0));
-    return eachDay(mondayOf(first), addDays(mondayOf(last), 6));
+    return eachDay(mondayOf(first), addDays(mondayOf(last), 6)).filter((d) => !isWeekend(d));
   }, [year, month]);
 
   const info = (date: string): DayInfo => {
@@ -87,7 +87,7 @@ export function CalendarPage({ data }: { data: AppData }) {
   const monthDays = days.filter((d) => d.startsWith(monthPrefix));
   const holidaysInMonth = monthDays.filter((d) => holidaysByDate.has(d)).length;
   const peopleOnLeaveInMonth = new Set(
-    leaves
+    schedule.leaves
       .filter((l) => l.from.slice(0, 7) <= monthPrefix && l.to.slice(0, 7) >= monthPrefix)
       .filter((l) => (personFilter ? l.personId === personFilter : people.some((p) => p.id === l.personId)))
       .map((l) => l.personId),
@@ -102,7 +102,7 @@ export function CalendarPage({ data }: { data: AppData }) {
     setSelected(today);
   };
   const isCurrent = view === "semana" ? weekStart === mondayOf(today) : cursor.slice(0, 7) === today.slice(0, 7);
-  const weekDays = eachDay(weekStart, addDays(weekStart, 6));
+  const weekDays = eachDay(weekStart, addDays(weekStart, 4));
   const maxOffice = settings.maxOffice;
 
   const sel = info(selected);
@@ -116,11 +116,8 @@ export function CalendarPage({ data }: { data: AppData }) {
           </button>
           {view === "semana" ? (
             <h1 className="week-title">
-              <span className="week-title-meta">
-                <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>
-                <span className="muted-strong small-title">Semana</span>
-              </span>
-              {weekTitle(weekStart)}
+              <span className="week-num-pill">Sem. {isoWeekNumber(weekStart)}</span>
+              <span>{weekTitle(weekStart)}</span>
             </h1>
           ) : (
             <h1>
@@ -285,8 +282,8 @@ export function CalendarPage({ data }: { data: AppData }) {
       {view === "mes" && (
       <div className="cal-layout">
         <div className="calendar">
-          {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d, i) => (
-            <div key={d} className={`cal-head${i >= 5 ? " weekend" : ""}`}>
+          {["Lun", "Mar", "Mié", "Jue", "Vie"].map((d) => (
+            <div key={d} className="cal-head">
               {d}
             </div>
           ))}
