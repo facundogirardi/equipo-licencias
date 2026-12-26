@@ -59,12 +59,16 @@ class MainActivity : ComponentActivity() {
 
         CookieManager.getInstance().setAcceptCookie(true)
 
+        web.overScrollMode = View.OVER_SCROLL_NEVER
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            textZoom = 100
             setSupportZoom(false)
             userAgentString = "$userAgentString EquipoLicenciasAndroid/${BuildConfig.VERSION_NAME}"
         }
