@@ -33,8 +33,10 @@ func TestHOExceptionsMemberAndAdmin(t *testing.T) {
 	// 1) miembro bloqueado por cupo máximo: lunes 2026-12-28 ya tiene a Ana y Beto (2/2)
 	m.want("PUT", "/api/ho-exceptions", `{"personId":"`+carla+`","date":"2026-12-28","homeOffice":false,"note":""}`, http.StatusBadRequest)
 
-	// 2) miembro bloqueado por mínimo presencial: Ana solo tiene Lun/Mar (2 días), no puede pasar Lun a HO
-	m.want("PUT", "/api/ho-exceptions", `{"personId":"`+ana+`","date":"2026-12-28","homeOffice":true,"note":""}`, http.StatusBadRequest)
+	// 2) miembro sí puede bajar del mínimo presencial (debe recuperar el día; ya no bloquea)
+	m.want("PUT", "/api/ho-exceptions", `{"personId":"`+ana+`","date":"2026-12-28","homeOffice":true,"note":"recupero otro día"}`, http.StatusOK)
+	// revertir la excepción para dejar el estado limpio para las pruebas siguientes
+	a.want("DELETE", "/api/ho-exceptions/"+ana+"_2026-12-28", "", http.StatusNoContent)
 
 	// 3) miembro puede pasar a Carla a presencial el viernes 2026-12-30 (miércoles ya tiene 1, viernes tiene 0)
 	rec := m.want("PUT", "/api/ho-exceptions", `{"personId":"`+carla+`","date":"2026-12-25","homeOffice":false,"note":"test"}`, http.StatusBadRequest) // 25/12 es feriado Navidad

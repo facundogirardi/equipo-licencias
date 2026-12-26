@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import { toast } from "../components/Toast";
 import { baseIsHO, checkWeek, exceptionId, workModeInfo, type AppData, type DayResult } from "../data";
 import { addDays, currentWorkMonday, formatDate, isoWeekNumber, mondayOf, MONTHS, todayISO, WEEKDAYS } from "../dates";
 import { initials, leaveIcon, personColor } from "../people";
@@ -49,10 +50,6 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
       setError(`No hay lugar disponible en la oficina el ${WEEKDAYS[dayIdx].long.toLowerCase()} ${formatDate(date).slice(0, 5)} (máximo ${maxOffice}).`);
       return;
     }
-    if (toHO && presencial - 1 < required) {
-      setError(`${p.name} quedaría con ${presencial - 1} día(s) presencial(es) esa semana (mínimo ${required}). Para permitirlo debe hacerlo un administrador.`);
-      return;
-    }
 
     setBusy(`${p.id}_${date}`);
     try {
@@ -64,6 +61,10 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
         await api.saveHOException({ personId: p.id, date, homeOffice: toHO, note: "Cambio puntual" });
       }
       await reloadHOExceptions();
+      if (toHO && presencial - 1 < required) {
+        const faltan = required - (presencial - 1);
+        toast(`${p.name} quedó con ${presencial - 1}/${required} presencial: debe recuperar ${faltan} día${faltan === 1 ? "" : "s"}.`, "info");
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -84,6 +85,20 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
       </div>
 
       {error && <div className="alert">⚠ {error}</div>}
+      {weekChecks
+        .filter((c) => c.presencial < c.required)
+        .map((c) => {
+          const faltan = c.required - c.presencial;
+          return (
+            <div key={c.person.id} className="capacity-note">
+              ⚠ <strong>{c.person.name}</strong> va {c.presencial} de {c.required} día(s) presencial(es) esta semana: debe recuperar{" "}
+              <strong>
+                {faltan} día{faltan === 1 ? "" : "s"}
+              </strong>
+              .
+            </div>
+          );
+        })}
 
       <div className="section-head">
         <h2>

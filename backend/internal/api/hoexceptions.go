@@ -40,17 +40,6 @@ func effectiveHODaysOf(p model.Person) []int {
 	return p.HomeOfficeDays
 }
 
-func minPresencialOf(p model.Person) int {
-	switch p.WorkMode {
-	case model.WorkModeOneDay:
-		return 1
-	case model.WorkModeRemote:
-		return 0
-	default:
-		return 2
-	}
-}
-
 // validateMemberException verifica cupo máximo y mínimo presencial para cambios de un miembro.
 func (s *Server) validateMemberException(ctx context.Context, personID, date string, newHO bool) (int, error) {
 	d, err := time.Parse(time.DateOnly, date)
@@ -140,11 +129,9 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 		return "office", patternHO
 	}
 
-	var me model.Person
-	found := false
+	var found bool
 	for _, p := range people {
 		if p.ID == personID {
-			me = p
 			found = true
 			break
 		}
@@ -156,7 +143,7 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 		return http.StatusBadRequest, errors.New("no se puede cambiar un día en que estás de licencia")
 	}
 
-	// 1) Validar cupo máximo de la oficina al pasar a presencial
+	// 1) Validar cupo máximo de la oficina al pasar a presencial (solo admin puede superarlo)
 	if !newHO && maxOffice > 0 {
 		officeCount := 0
 		for _, p := range people {
@@ -169,39 +156,6 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 		}
 		if officeCount > maxOffice {
 			return http.StatusBadRequest, fmt.Errorf("no hay lugar disponible en la oficina ese día (máximo %d)", maxOffice)
-		}
-	}
-
-	// 2) Validar mínimo presencial semanal al pasar a home office
-	if newHO {
-		monday := d.AddDate(0, 0, 1-isoWeekdayOf(d))
-		presencial := 0
-		possibleOffice := 0
-		lostOfficeDay := false
-		for i := 0; i < 5; i++ {
-			dt := monday.AddDate(0, 0, i).Format(time.DateOnly)
-			st, patternHO := isHO(me, dt)
-			if st == "office" || st == "homeoffice" {
-				if st == "office" {
-					presencial++
-				}
-				if !teamHO[dt] {
-					possibleOffice++
-				}
-				if teamHO[dt] && !patternHO {
-					lostOfficeDay = true
-				}
-			}
-		}
-		minReq := minPresencialOf(me)
-		if lostOfficeDay && minReq > 1 {
-			minReq = 1
-		}
-		if minReq > possibleOffice {
-			minReq = possibleOffice
-		}
-		if presencial < minReq {
-			return http.StatusBadRequest, fmt.Errorf("para dejar %d día(s) presencial(es) esa semana (mínimo %d) debe autorizarlo un administrador", presencial, minReq)
 		}
 	}
 
