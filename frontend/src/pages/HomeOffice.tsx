@@ -474,8 +474,9 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         <h2>Días fijos y modalidad</h2>
       </div>
       <p className="muted small hint">
-        El patrón de todas las semanas. La <strong>modalidad</strong> marca las excepciones: quien viene un solo día a la semana o hace 100% home
-        office. Para un cambio de una sola fecha, usá el detalle semanal de arriba.
+        El patrón de todas las semanas: <strong>tildado = presencial</strong> · <strong>sin tildar = home office</strong>. La{" "}
+        <strong>modalidad</strong> marca las excepciones (quien viene un solo día o hace 100% home). Para un cambio de una sola fecha, usá el detalle
+        semanal de arriba.
       </p>
       {overDays.length > 0 ? (
         <div className="alert-card oficina-llena capacity-alert">
@@ -544,18 +545,33 @@ export function HomeOfficePage({ data }: { data: AppData }) {
                       ))}
                     </select>
                   </td>
-                  {WEEKDAYS.map((w) => (
-                    <td key={w.n} className="center">
-                      <input
-                        type="checkbox"
-                        aria-label={`${p.name} – ${w.long}`}
-                        checked={hoDays.includes(w.n)}
-                        disabled={!isAdmin || busy !== null || p.workMode === "remoto"}
-                        title={p.workMode === "remoto" ? "100% home office: todos los días" : undefined}
-                        onChange={() => togglePattern(p, w.n)}
-                      />
-                    </td>
-                  ))}
+                  {WEEKDAYS.map((w) => {
+                    const isOffice = !hoDays.includes(w.n);
+                    const disabled = !isAdmin || busy !== null || p.workMode === "remoto";
+                    return (
+                      <td key={w.n} className={`center day-check-cell${isOffice ? " is-office" : " is-ho"}`}>
+                        <label
+                          className={`day-check${isOffice ? " checked" : ""}${disabled ? " disabled" : ""}`}
+                          title={
+                            p.workMode === "remoto"
+                              ? "100% home office: ningún día presencial"
+                              : isOffice
+                                ? "Presencial (clic para pasar a home)"
+                                : "Home office (clic para pasar a presencial)"
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`${p.name} – ${w.long} (presencial)`}
+                            checked={isOffice}
+                            disabled={disabled}
+                            onChange={() => togglePattern(p, w.n)}
+                          />
+                          <span className="day-check-label">{isOffice ? "Ofi" : "HO"}</span>
+                        </label>
+                      </td>
+                    );
+                  })}
                   <td className="center">
                     <span className={`presencial ${ok ? "ok" : "bad"}`} title={ok ? undefined : `Mínimo ${min} día(s) presencial(es)`}>
                       {office} {ok ? "✓" : "⚠"}

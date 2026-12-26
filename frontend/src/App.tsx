@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, AUTH_LOST } from "./api";
 import { useAppData } from "./data";
 import { ChangePasswordForm, LoginPage } from "./components/Auth";
 import { UserMenu } from "./components/UserMenu";
+import { IconCalendar, IconHoliday, IconHome, IconLeave, IconShield, IconTeam } from "./components/Icons";
 import { CalendarPage } from "./pages/Calendar";
 import { LeavesPage } from "./pages/Leaves";
 import { HomeOfficePage } from "./pages/HomeOffice";
@@ -12,21 +13,30 @@ import { UsersPage } from "./pages/Users";
 import type { User } from "./types";
 
 // adminOnly: la pestaña solo aparece para los administradores
-const TABS = [
-  { id: "calendario", label: "Calendario", icon: "📅", adminOnly: false },
-  { id: "licencias", label: "Licencias", icon: "🌴", adminOnly: false },
-  { id: "homeoffice", label: "Home Office", icon: "🏠", adminOnly: true },
-  { id: "feriados", label: "Feriados", icon: "🎉", adminOnly: true },
-  { id: "equipo", label: "Equipo", icon: "👥", adminOnly: false },
-  { id: "usuarios", label: "Usuarios", icon: "🔐", adminOnly: true },
-] as const;
+const TABS: { id: "calendario" | "licencias" | "homeoffice" | "feriados" | "equipo" | "usuarios"; label: string; icon: ReactNode; adminOnly: boolean }[] = [
+  { id: "calendario", label: "Calendario", icon: <IconCalendar width={17} height={17} />, adminOnly: false },
+  { id: "licencias", label: "Licencias", icon: <IconLeave width={17} height={17} />, adminOnly: false },
+  { id: "homeoffice", label: "Home Office", icon: <IconHome width={17} height={17} />, adminOnly: true },
+  { id: "feriados", label: "Feriados", icon: <IconHoliday width={17} height={17} />, adminOnly: true },
+  { id: "equipo", label: "Equipo", icon: <IconTeam width={17} height={17} />, adminOnly: false },
+  { id: "usuarios", label: "Usuarios", icon: <IconShield width={17} height={17} />, adminOnly: true },
+];
 
 type TabId = (typeof TABS)[number]["id"];
 
 const tabFromHash = (): TabId => {
   const h = window.location.hash.replace("#", "");
-  return (TABS.find((t) => t.id === h)?.id ?? "calendario") as TabId;
+  return TABS.find((t) => t.id === h)?.id ?? "calendario";
 };
+
+function LoadingState({ text = "Cargando…" }: { text?: string }) {
+  return (
+    <div className="loading-state" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      <span>{text}</span>
+    </div>
+  );
+}
 
 /** Raíz: sin sesión muestra el ingreso; con clave temporal, el cambio obligatorio. */
 export default function App() {
@@ -42,7 +52,13 @@ export default function App() {
     return () => window.removeEventListener(AUTH_LOST, lost);
   }, []);
 
-  if (user === undefined) return <p className="muted center">Cargando…</p>;
+  if (user === undefined) {
+    return (
+      <div className="auth-page">
+        <LoadingState text="Iniciando sesión…" />
+      </div>
+    );
+  }
   if (user === null) return <LoginPage onLogin={setUser} />;
   if (user.mustChange) {
     return (
@@ -80,18 +96,23 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">◆</span>
-          <span className="brand-text">
-            Equipo <span className="brand-sub">Licencias y Home Office</span>
+        <a href="#calendario" className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <IconCalendar width={16} height={16} strokeWidth={2.2} />
           </span>
-        </div>
+          <span className="brand-text">
+            Equipo <span className="brand-sub">Licencias y HO</span>
+          </span>
+        </a>
         <nav className="tabs" aria-label="Secciones">
           {visibleTabs.map((t) => (
-            <a key={t.id} href={`#${t.id}`} className={tab === t.id ? "tab active" : "tab"} aria-current={tab === t.id ? "page" : undefined}>
-              <span className="tab-icon" aria-hidden="true">
-                {t.icon}
-              </span>
+            <a
+              key={t.id}
+              href={`#${t.id}`}
+              className={tab === t.id ? "tab active" : "tab"}
+              aria-current={tab === t.id ? "page" : undefined}
+            >
+              <span className="tab-icon">{t.icon}</span>
               <span className="tab-label">{t.label}</span>
             </a>
           ))}
@@ -105,15 +126,15 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
         {tab === "usuarios" ? (
           <UsersPage me={user} />
         ) : data.loading ? (
-          <p className="muted">Cargando…</p>
+          <LoadingState />
         ) : (
-          <>
+          <div key={tab} className="page-enter">
             {tab === "calendario" && <CalendarPage data={data} />}
             {tab === "licencias" && <LeavesPage data={data} />}
             {tab === "homeoffice" && <HomeOfficePage data={data} />}
             {tab === "feriados" && <HolidaysPage data={data} />}
             {tab === "equipo" && <TeamPage data={data} />}
-          </>
+          </div>
         )}
       </main>
     </div>

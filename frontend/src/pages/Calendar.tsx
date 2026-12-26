@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dayStatus, type AppData } from "../data";
 import { addDays, eachDay, formatDate, isoWeekday, isWeekend, mondayOf, MONTHS, todayISO, toISO, WEEKDAY_NAMES } from "../dates";
 import { firstName, initials, leaveIcon, personColor } from "../people";
+import { IconChevronLeft, IconChevronRight, IconHoliday, IconHome, IconLeave, IconOffice } from "../components/Icons";
 import type { Leave, Person } from "../types";
 
 interface DayInfo {
@@ -111,7 +112,7 @@ export function CalendarPage({ data }: { data: AppData }) {
       <div className="cal-toolbar">
         <div className="cal-title">
           <button className="round" onClick={() => move(-1)} aria-label={view === "semana" ? "Semana anterior" : "Mes anterior"}>
-            ‹
+            <IconChevronLeft width={18} height={18} />
           </button>
           {view === "semana" ? (
             <h1 className="week-title">
@@ -123,7 +124,7 @@ export function CalendarPage({ data }: { data: AppData }) {
             </h1>
           )}
           <button className="round" onClick={() => move(1)} aria-label={view === "semana" ? "Semana siguiente" : "Mes siguiente"}>
-            ›
+            <IconChevronRight width={18} height={18} />
           </button>
           <button className="secondary" onClick={goToday} disabled={isCurrent && selected === today}>
             Hoy
@@ -148,28 +149,36 @@ export function CalendarPage({ data }: { data: AppData }) {
 
       <div className="stats">
         <div className="stat stat-ho">
-          <div className="stat-icon">🏠</div>
+          <div className="stat-icon">
+            <IconHome width={20} height={20} />
+          </div>
           <div>
             <div className="stat-value">{todayInfo.ho.length}</div>
             <div className="stat-label">en home office hoy</div>
           </div>
         </div>
         <div className="stat stat-office">
-          <div className="stat-icon">🏢</div>
+          <div className="stat-icon">
+            <IconOffice width={20} height={20} />
+          </div>
           <div>
             <div className="stat-value">{todayInfo.office.length}</div>
             <div className="stat-label">en la oficina hoy</div>
           </div>
         </div>
         <div className="stat stat-leave">
-          <div className="stat-icon">🌴</div>
+          <div className="stat-icon">
+            <IconLeave width={20} height={20} />
+          </div>
           <div>
             <div className="stat-value">{todayInfo.leave.length}</div>
             <div className="stat-label">de licencia hoy · {peopleOnLeaveInMonth} en {MONTHS[month].toLowerCase()}</div>
           </div>
         </div>
         <div className="stat stat-holiday">
-          <div className="stat-icon">🎉</div>
+          <div className="stat-icon">
+            <IconHoliday width={20} height={20} />
+          </div>
           <div>
             {nextHoliday ? (
               <>

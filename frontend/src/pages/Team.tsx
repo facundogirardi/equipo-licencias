@@ -75,7 +75,8 @@ export function TeamPage({ data }: { data: AppData }) {
         <div>
           <h1>Equipo</h1>
           <p className="muted">
-            Las personas del equipo. Los días de home office y la modalidad se configuran en Home Office.
+            Las personas del equipo. Los días presenciales y la modalidad se configuran en{" "}
+            <a href="#homeoffice">Home Office</a>.
             {inactiveCount > 0 && ` ${inactiveCount} desactivada${inactiveCount === 1 ? "" : "s"}.`}
           </p>
         </div>
@@ -101,7 +102,7 @@ export function TeamPage({ data }: { data: AppData }) {
           <thead>
             <tr>
               <th>Nombre</th>
-              <th>Home office</th>
+              <th>Días presenciales</th>
               <th className="num">Licencias</th>
               {isAdmin && <th />}
             </tr>
@@ -145,14 +146,19 @@ export function TeamPage({ data }: { data: AppData }) {
                   <td>
                     {p.workMode === "remoto" ? (
                       <span className="pill pill-mode-remoto">100% home office</span>
-                    ) : p.homeOfficeDays.length === 0 ? (
-                      <span className="muted">—</span>
                     ) : (
-                      WEEKDAYS.filter((w) => p.homeOfficeDays.includes(w.n)).map((w) => (
-                        <span key={w.n} className="pill">
-                          {w.short}
-                        </span>
-                      ))
+                      (() => {
+                        const officeDays = WEEKDAYS.filter((w) => !p.homeOfficeDays.includes(w.n));
+                        return officeDays.length === 0 ? (
+                          <span className="muted">Ninguno (home)</span>
+                        ) : (
+                          officeDays.map((w) => (
+                            <span key={w.n} className="pill pill-office">
+                              {w.short}
+                            </span>
+                          ))
+                        );
+                      })()
                     )}
                     {p.workMode === "un-dia" && <span className="pill pill-mode-un-dia">{workModeInfo(p).short}</span>}
                   </td>

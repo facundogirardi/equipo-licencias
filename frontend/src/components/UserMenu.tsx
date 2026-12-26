@@ -3,6 +3,7 @@ import { api } from "../api";
 import type { User } from "../types";
 import { initials } from "../people";
 import { ChangePasswordForm } from "./Auth";
+import { IconKey, IconLock, IconLogout } from "./Icons";
 
 /** Usuario actual en el encabezado, con cambio de contraseña y salida. */
 export function UserMenu({ user, onUser, onLogout }: { user: User; onUser: (u: User) => void; onLogout: () => void }) {
@@ -20,10 +21,12 @@ export function UserMenu({ user, onUser, onLogout }: { user: User; onUser: (u: U
         <span className="me-name">{user.name}</span>
       </span>
       <button className="topbar-btn" onClick={() => setChanging(true)} title="Cambiar contraseña" aria-label="Cambiar contraseña">
-        🔑<span className="btn-label"> Contraseña</span>
+        <IconKey width={15} height={15} />
+        <span className="btn-label">Contraseña</span>
       </button>
       <button className="topbar-btn" onClick={logout} title="Salir" aria-label="Salir">
-        🚪<span className="btn-label"> Salir</span>
+        <IconLogout width={15} height={15} />
+        <span className="btn-label">Salir</span>
       </button>
       {changing && (
         <div className="modal-backdrop" onClick={() => setChanging(false)}>
@@ -42,5 +45,10 @@ export function UserMenu({ user, onUser, onLogout }: { user: User; onUser: (u: U
 
 /** Aviso para quien no es administrador. */
 export function ReadOnlyNotice({ what }: { what: string }) {
-  return <div className="readonly-notice">🔒 Solo un administrador puede modificar {what}. Podés verlo, pero no editarlo.</div>;
+  return (
+    <div className="readonly-notice">
+      <IconLock width={15} height={15} />
+      <span>Solo un administrador puede modificar {what}. Podés verlo, pero no editarlo.</span>
+    </div>
+  );
 }
