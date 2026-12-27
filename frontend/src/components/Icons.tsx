@@ -1,3 +1,4 @@
+/** Íconos SVG livianos (sin dependencias externas); heredan `currentColor` para modo claro/oscuro. */
 import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;

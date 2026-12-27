@@ -15,6 +15,7 @@ export function toast(message: string, kind: ToastKind = "info") {
   window.dispatchEvent(new CustomEvent<ToastItem>(EVENT, { detail: { id: nextId++, message, kind } }));
 }
 
+/** Contenedor global de toasts; se monta una sola vez en App. */
 export function ToastHost() {
   const [items, setItems] = useState<ToastItem[]>([]);
 

@@ -13,7 +13,8 @@ const RANGE_OPTIONS = [
 
 /**
  * Vista de administrador: personas que no completaron sus días presenciales
- * y seguimiento de recuperación (preferiblemente en la misma semana, o en otra).
+ * y seguimiento de recuperación (preferiblemente en la misma semana, o compensando en otra).
+ * Reutiliza `checkWeek`, así que feriados, licencias, HO general y excepciones con motivo ya quedan descontados.
  */
 export function OwedDaysPage({ data }: { data: AppData }) {
   const { people, schedule, ensureYears } = data;

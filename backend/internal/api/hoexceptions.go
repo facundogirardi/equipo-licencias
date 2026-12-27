@@ -15,6 +15,7 @@ import (
 	"equipo-licencias/internal/store"
 )
 
+// listHOExceptions devuelve todos los cambios puntuales de home office ordenados por fecha.
 func (s *Server) listHOExceptions(w http.ResponseWriter, r *http.Request) {
 	list, err := s.Store.ListHOExceptions(r.Context())
 	if err != nil {
@@ -25,6 +26,7 @@ func (s *Server) listHOExceptions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+// isoWeekdayOf convierte time.Weekday a numeración ISO (1 = lunes ... 7 = domingo).
 func isoWeekdayOf(t time.Time) int {
 	if wd := int(t.Weekday()); wd == 0 {
 		return 7
@@ -33,6 +35,7 @@ func isoWeekdayOf(t time.Time) int {
 	}
 }
 
+// effectiveHODaysOf devuelve los días fijos de HO efectivos (para modalidad remoto son los 5 días).
 func effectiveHODaysOf(p model.Person) []int {
 	if p.WorkMode == model.WorkModeRemote {
 		return []int{1, 2, 3, 4, 5}
@@ -162,6 +165,8 @@ func (s *Server) validateMemberException(ctx context.Context, personID, date str
 	return 0, nil
 }
 
+// saveHOException crea o reemplaza un cambio puntual y registra quién lo cargó en UpdatedBy.
+// Los miembros pueden editar cualquier persona siempre que respeten feriados, HO general, licencias y cupo.
 func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PersonID   string `json:"personId"`
@@ -211,6 +216,8 @@ func (s *Server) saveHOException(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, e)
 }
 
+// saveHOExceptionRange carga excepciones para un rango de fechas (máx. 366 días, solo admin),
+// salteando automáticamente fines de semana y feriados.
 func (s *Server) saveHOExceptionRange(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PersonID   string `json:"personId"`
@@ -288,6 +295,7 @@ func (s *Server) saveHOExceptionRange(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, saved)
 }
 
+// deleteHOException borra un cambio puntual. Para miembros vuelve a validar el estado resultante.
 func (s *Server) deleteHOException(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	u, _ := userFrom(r.Context())

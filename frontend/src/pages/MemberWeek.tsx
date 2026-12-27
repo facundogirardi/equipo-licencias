@@ -7,9 +7,10 @@ import { initials, leaveIcon, personColor } from "../people";
 import type { Person, User } from "../types";
 
 /**
- * Vista "Equipo" para miembros: tabla semanal simple donde cada persona puede
- * modificar por excepción sus propios días presenciales y de home office,
- * respetando su mínimo presencial y el cupo máximo de la oficina.
+ * Vista "Equipo" para miembros: tabla semanal simple donde cualquier persona puede
+ * modificar por excepción los días presenciales y de home office, con tabla de días fijos debajo.
+ * Reglas: bloquea feriados, HO general, licencias y cupo máximo de la oficina;
+ * bajar del mínimo presencial no bloquea, pero avisa que debe recuperar el día.
  */
 export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUser: User }) {
   const { people, holidaysByDate, teamHODays, schedule, settings, ensureYears, reloadHOExceptions } = data;
