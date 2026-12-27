@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
-import { addDays, isoWeekday, isWeekend } from "./dates";
-import { WORK_MODES, type AlertAck, type AlertKind, type Holiday, type HOException, type Leave, type Person, type Settings } from "./types";
+import { api } from "./api.ts";
+import { addDays, isoWeekday, isWeekend } from "./dates.ts";
+import { WORK_MODES, type AlertAck, type AlertKind, type Holiday, type HOException, type Leave, type Person, type Settings } from "./types.ts";
 
 /** Todo lo necesario para saber qué hace cada persona cada día. */
 export interface Schedule {

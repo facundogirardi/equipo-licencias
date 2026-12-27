@@ -8,8 +8,8 @@
 //  4. los días queden parejos (entre el día más lleno y el más vacío, a lo sumo 1 persona).
 // Quien hace 100% home office no entra en la cuenta.
 
-import { effectiveHODays, minPresencial } from "./data";
-import type { Person } from "./types";
+import { effectiveHODays, minPresencial } from "./data.ts";
+import type { Person } from "./types.ts";
 
 const DAYS = [1, 2, 3, 4, 5];
 
