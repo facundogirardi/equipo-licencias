@@ -124,3 +124,31 @@ func TestAlertAcks(t *testing.T) {
 	a.want("DELETE", "/api/alert-acks/oficina-llena__2026-12-22", "", http.StatusNoContent)
 	a.want("DELETE", "/api/alert-acks/oficina-llena__2026-12-22", "", http.StatusNotFound)
 }
+
+func TestAllowMemberPasswordChange(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"allowMemberPasswordChange":false`) {
+		t.Fatalf("allowMemberPasswordChange por defecto debería ser false: %s", body)
+	}
+
+	// crear miembro: el primer cambio con clave temporal siempre está permitido
+	a.want("POST", "/api/users", `{"username":"ana","name":"Ana","role":"member","password":"Temporal-123"}`, http.StatusCreated)
+	m := &client{t: t, h: h}
+	m.login("ana", "Temporal-123")
+	m.want("POST", "/api/auth/password", `{"current":"Temporal-123","new":"Ana-definitiva-1"}`, http.StatusOK)
+
+	// con el ajuste desactivado (default), el miembro ya no puede cambiar su clave
+	m.want("POST", "/api/auth/password", `{"current":"Ana-definitiva-1","new":"Ana-definitiva-2"}`, http.StatusForbidden)
+	// el admin siempre puede cambiar la suya
+	a.want("POST", "/api/auth/password", `{"current":"Admin-definitiva-9","new":"Admin-definitiva-2"}`, http.StatusOK)
+
+	// el admin habilita el cambio de contraseña para miembros
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"allowMemberPasswordChange":true}`, http.StatusOK)
+	m.want("POST", "/api/auth/password", `{"current":"Ana-definitiva-1","new":"Ana-definitiva-2"}`, http.StatusOK)
+
+	// al deshabilitarlo de nuevo, vuelve a bloquearse
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"allowMemberPasswordChange":false}`, http.StatusOK)
+	m.want("POST", "/api/auth/password", `{"current":"Ana-definitiva-2","new":"Ana-definitiva-3"}`, http.StatusForbidden)
+}

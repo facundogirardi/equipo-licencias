@@ -48,6 +48,8 @@ export interface Settings {
   alertWeeks: number;
   /** máximo de personas presenciales por día antes de avisar; 0 = sin límite */
   maxOffice: number;
+  /** si los miembros pueden cambiar su propia contraseña (cuando no es temporal) */
+  allowMemberPasswordChange: boolean;
 }
 
 export type AlertKind = "pocos-presenciales" | "oficina-llena";

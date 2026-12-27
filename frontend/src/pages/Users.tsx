@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { genPassword } from "../components/Auth";
-import type { Role, User } from "../types";
+import type { Role, Settings, User } from "../types";
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", member: "Miembro" };
 
@@ -11,9 +11,18 @@ const fmt = (iso: string) => {
 };
 
 /** Alta y administración de usuarios. Solo la ven los administradores. */
-export function UsersPage({ me }: { me: User }) {
+export function UsersPage({
+  me,
+  settings,
+  onSaveSettings,
+}: {
+  me: User;
+  settings: Settings;
+  onSaveSettings: (s: Settings) => Promise<void>;
+}) {
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [form, setForm] = useState({ username: "", name: "", role: "member" as Role, password: genPassword() });
   const [saving, setSaving] = useState(false);
   // contraseña recién creada o reseteada, para mostrarla una sola vez
@@ -59,6 +68,18 @@ export function UsersPage({ me }: { me: User }) {
     });
   };
 
+  const toggleMemberPasswordChange = async (checked: boolean) => {
+    setSavingSettings(true);
+    setError(null);
+    try {
+      await onSaveSettings({ ...settings, allowMemberPasswordChange: checked });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   return (
     <section>
       <div className="page-head">
@@ -70,6 +91,23 @@ export function UsersPage({ me }: { me: User }) {
       <p className="muted">
         No hay registro abierto: solo un administrador crea usuarios. Cada uno entra con una contraseña temporal y la cambia en el primer ingreso. Los <b>miembros</b> ven todo y modifican días por excepción; los <b>administradores</b> además gestionan las licencias, el equipo, el home office, los feriados y los usuarios.
       </p>
+
+      <div className="card">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!settings.allowMemberPasswordChange}
+            disabled={savingSettings}
+            onChange={(e) => toggleMemberPasswordChange(e.target.checked)}
+          />
+          <span>Permitir que los miembros cambien su contraseña</span>
+        </label>
+        <p className="muted small">
+          {settings.allowMemberPasswordChange
+            ? "Los miembros ven el botón «Contraseña» en el encabezado y pueden cambiar su clave cuando quieran."
+            : "Oculto para miembros. Solo pueden cambiarla al ingresar con una clave temporal o si un administrador resetea su contraseña."}
+        </p>
+      </div>
 
       {shown && (
         <div className="card highlight">

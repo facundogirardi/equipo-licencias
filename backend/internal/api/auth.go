@@ -386,6 +386,17 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin && !u.MustChange {
+		st, err := s.Store.GetSettings(r.Context())
+		if err != nil {
+			internalErr(w, err)
+			return
+		}
+		if !st.AllowMemberPasswordChange {
+			writeErr(w, http.StatusForbidden, "el cambio de contraseña está deshabilitado para miembros")
+			return
+		}
+	}
 	var in struct {
 		Current string `json:"current"`
 		New     string `json:"new"`

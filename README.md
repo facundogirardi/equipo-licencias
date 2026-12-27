@@ -219,22 +219,68 @@ La app está en `android/`. Es una app nativa liviana que abre la web desplegada
 - **Firma:** sin los secretos `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`, el APK se firma con una clave de debug. Funciona, pero para actualizar hay que desinstalar la versión anterior.
 - **URL:** se define en `android/app/build.gradle.kts` (`APP_URL`).
 
+## CI/CD y workflows (GitHub Actions)
+
+El repositorio tiene tres workflows en `.github/workflows/`:
+
+| Workflow | Archivo | Cuándo corre | Qué hace |
+|---|---|---|---|
+| **CI** | `.github/workflows/ci.yml` | `push` a `main`/`master` y `pull_request` | Valida backend (Go) y frontend (Node 24) |
+| **Android APK** | `.github/workflows/android.yml` | `push` a `main` y `pull_request` en `android/**` o `android.yml`, o manual (`workflow_dispatch`) | Compila el APK release, sube artefacto y publica GitHub Release en `main` |
+| **Deploy GCP** | `.github/workflows/deploy.yml` | `push` a `main` en `backend/**`, `frontend/**` o `Dockerfile`, o manual (`workflow_dispatch`) | Autentica con Workload Identity Federation y despliega en Cloud Run |
+
+### 1. CI (`ci.yml`)
+
+- **Backend** (`backend/`): `gofmt -l .`, `go vet ./...`, `go test -race ./...` y `go build ./...` usando la versión de `backend/go.mod`.
+- **Frontend** (`frontend/`): Node 24, `npm ci --no-audit --no-fund`, `npm test` y `npm run build`.
+
+### 2. Compilación de la APK (`android.yml`)
+
+- **Entorno:** Ubuntu con Java **Temurin 21** y **Gradle 9.9.3**.
+- **Versionado automático:** `VERSION_CODE=${{ github.run_number }}` y `VERSION_NAME=1.0.${{ github.run_number }}`.
+- **Firma:**
+  - Si existen los secretos `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`, decodifica el `.p12` en `$RUNNER_TEMP/release.p12` y firma con la **clave de release** (permite actualizar la app encima sin desinstalar).
+  - Si no están configurados, firma con clave de **debug** (para actualizar hay que desinstalar la versión anterior).
+- **Compilación y empaquetado:** ejecuta `gradle -p android :app:assembleRelease --no-daemon --stacktrace`, copia el APK generado a `equipo-licencias.apk` y lo sube como artefacto (`equipo-licencias-<VERSION_NAME>`).
+- **Publicación:** solo en `push` a `main` (o `workflow_dispatch` sobre `main`), crea el release `android-v<VERSION_NAME>` marcado como `--latest`, disponible en `https://github.com/facundogirardi/equipo-licencias/releases/latest/download/equipo-licencias.apk`.
+
+Para compilar localmente (con JDK 21 y Android SDK):
+
+```powershell
+gradle -p android :app:assembleRelease --no-daemon --stacktrace
+```
+
+### 3. Deploy en GCP (`deploy.yml`)
+
+El despliegue automático es **opcional** y se activa únicamente si está configurada la variable `GCP_WIF_PROVIDER` en GitHub (**Settings → Secrets and variables → Actions → Variables**):
+
+| Variable de repositorio | Requerida | Descripción |
+|---|---|---|
+| `GCP_WIF_PROVIDER` | Sí | Provider de Workload Identity Federation (si está vacío, el job se omite) |
+| `GCP_DEPLOY_SA` | Sí | Service Account de despliegue en GCP |
+| `GCP_PROJECT_ID` | No | ID del proyecto GCP (default: `equipo-licencias-713140`) |
+
+Cuando se dispara, el workflow:
+1. Hace checkout del repo y autentica en GCP con `google-github-actions/auth@v2` (OIDC, sin claves JSON).
+2. Instala `gcloud` con `google-github-actions/setup-gcloud@v2`.
+3. Ejecuta `gcloud run deploy equipo-licencias` desde el `Dockerfile` (`--source=.`) en `southamerica-east1`, usando la service account `equipo-licencias@$PROJECT_ID.iam.gserviceaccount.com`, `STORE=firestore`, `GOOGLE_CLOUD_PROJECT=$PROJECT_ID`, el secreto `ADMIN_PASSWORD=equipo-admin-password:latest`, `--allow-unauthenticated`, `--min-instances=0`, `--max-instances=2` y `--memory=256Mi`.
+
 ## Flujo de trabajo con Git
 
 - `main` es la rama estable: siempre compila y pasa los tests.
 - Cada cambio se hace en una rama corta que sale de `main`, con un prefijo según el tipo: `feat/`, `fix/`, `docs/` o `chore/`.
 - Los commits son chicos y describen qué cambia y por qué (por ejemplo, `fix: redondeo de importes negativos`).
-- Se abre un Pull Request contra `main`. GitHub Actions corre `gofmt`, `go vet`, los tests del backend con `-race` y el build del frontend. Se mergea solo con el CI en verde.
+- Se abre un Pull Request contra `main`. GitHub Actions corre `gofmt`, `go vet`, los tests del backend con `-race`, los tests del frontend y el build del frontend. Se mergea solo con el CI en verde.
 
 ```bash
 git switch main && git pull
 git switch -c feat/mi-cambio
 # cambios + tests; antes de subir, lo mismo que corre el CI:
 cd backend && gofmt -l . && go vet ./... && go test -race ./... && cd ..
-cd frontend && npm ci && npm run build && cd ..
+cd frontend && npm ci && npm test && npm run build && cd ..
 git add -A && git commit -m "feat: descripción del cambio"
 git push -u origin feat/mi-cambio
 gh pr create --fill
 ```
 
-El despliegue es manual, con los comandos de la sección **Deploy en GCP**.
+Al mergear a `main`, si están configuradas las variables de Workload Identity Federation, `deploy.yml` despliega automáticamente en Cloud Run; si no, se puede desplegar manualmente con los comandos de la sección **Deploy en GCP (Cloud Run + Firestore)**.

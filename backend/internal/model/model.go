@@ -125,6 +125,9 @@ type Settings struct {
 	// MaxOffice: máximo de personas presenciales por día antes de avisar. 0 = sin límite.
 	// Es puntero para distinguir "nunca se guardó" (nil, va el default) de 0.
 	MaxOffice *int `json:"maxOffice" firestore:"maxOffice"`
+	// AllowMemberPasswordChange: si los miembros pueden cambiar su propia contraseña
+	// cuando ya no tienen clave temporal. Por defecto false (oculto/desactivado).
+	AllowMemberPasswordChange bool `json:"allowMemberPasswordChange" firestore:"allowMemberPasswordChange"`
 }
 
 const (

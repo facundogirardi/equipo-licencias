@@ -127,13 +127,18 @@ function Main({ user, onUser, onLogout }: { user: User; onUser: (u: User) => voi
           ))}
         </nav>
         <div className="spacer" />
-        <UserMenu user={user} onUser={onUser} onLogout={onLogout} />
+        <UserMenu
+          user={user}
+          canChangePassword={isAdmin || !!data.settings.allowMemberPasswordChange}
+          onUser={onUser}
+          onLogout={onLogout}
+        />
       </header>
 
       <main className="content">
         {data.error && <div className="alert">⚠ {data.error}</div>}
         {tab === "usuarios" ? (
-          <UsersPage me={user} />
+          <UsersPage me={user} settings={data.settings} onSaveSettings={data.saveSettings} />
         ) : data.loading ? (
           <LoadingState />
         ) : (

@@ -16,7 +16,7 @@ export interface Schedule {
   acks: Map<string, AlertAck>;
 }
 
-export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8, maxOffice: 6 };
+export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8, maxOffice: 6, allowMemberPasswordChange: false };
 
 export const ackId = (kind: AlertKind, personId: string, date: string) => `${kind}_${personId}_${date}`;
 
