@@ -7,7 +7,9 @@ import { WEEKDAYS } from "../dates";
 import type { Person } from "../types";
 
 export function TeamPage({ data }: { data: AppData }) {
-  const { allPeople, leaves, reloadPeople, reloadLeaves, isAdmin } = data;
+  const { allPeople, leaves, settings, reloadPeople, reloadLeaves, isAdmin } = data;
+  const activePeople = allPeople.filter((p) => !p.inactive);
+  const { maxOffice } = settings;
   // activas primero, después las desactivadas
   const people = [...allPeople].sort((a, b) => Number(a.inactive) - Number(b.inactive));
   const inactiveCount = allPeople.filter((p) => p.inactive).length;
@@ -87,6 +89,16 @@ export function TeamPage({ data }: { data: AppData }) {
       </div>
 
       {!isAdmin && <ReadOnlyNotice what="el equipo" />}
+      {maxOffice > 0 && activePeople.length > 0 && (
+        <p className="muted small hint">
+          <strong>Lugares libres habituales por día (oficina máx. {maxOffice}):</strong>{" "}
+          {WEEKDAYS.map((w) => {
+            const occ = activePeople.filter((p) => p.workMode !== "remoto" && !p.homeOfficeDays.includes(w.n)).length;
+            const free = Math.max(0, maxOffice - occ);
+            return `${w.short}: ${free === 0 ? "0 (lleno)" : `${free} ${free === 1 ? "libre" : "libres"}`}`;
+          }).join(" · ")}
+        </p>
+      )}
       {isAdmin && (
         <form className="card form-row" onSubmit={add}>
           <h2>Agregar persona</h2>

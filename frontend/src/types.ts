@@ -26,7 +26,7 @@ export interface Leave {
   from: string; // YYYY-MM-DD
   to: string; // YYYY-MM-DD
   notes: string;
-  /** true = licencia tentativa/no oficial cargada para coordinar días en el equipo */
+  /** true = licencia no confirmada/estimada cargada para coordinar días en el equipo */
   unofficial?: boolean;
   createdBy?: string;
   createdAt?: string;

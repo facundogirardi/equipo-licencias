@@ -120,6 +120,19 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
         </div>
       </div>
 
+      {maxOffice > 0 && (
+        <p className="muted small hint">
+          <strong>Lugares libres en la oficina:</strong>{" "}
+          {weekDays
+            .map((d, i) => {
+              if (holidaysByDate.has(d.date)) return `${d.short}: feriado`;
+              const free = Math.max(0, maxOffice - officeCounts[i]);
+              return `${d.short}: ${free === 0 ? "0 (lleno)" : `${free} ${free === 1 ? "libre" : "libres"}`}`;
+            })
+            .join(" · ")}
+        </p>
+      )}
+
       <div className="table-wrap">
         <table className="week-grid">
           <thead>
@@ -218,8 +231,18 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
                       <span className="muted">—</span>
                     ) : (
                       <>
-                        🏢 <strong>{count}</strong>
-                        {maxOffice > 0 && <span className="muted">/{maxOffice}</span>}
+                        <div>
+                          🏢 <strong>{count}</strong>
+                          {maxOffice > 0 && <span className="muted">/{maxOffice}</span>}
+                        </div>
+                        {maxOffice > 0 && (
+                          <div className="muted">
+                            {(() => {
+                              const free = Math.max(0, maxOffice - count);
+                              return free === 0 ? "Lleno" : `${free} ${free === 1 ? "libre" : "libres"}`;
+                            })()}
+                          </div>
+                        )}
                       </>
                     )}
                   </td>

@@ -149,7 +149,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
       await reloadLeaves();
       setForm(emptyForm(isAdmin ? personId : defaultPersonId, !isAdmin));
       setEditingId(null);
-      toast(editingId ? "Licencia actualizada" : payload.unofficial ? "Licencia no oficial cargada" : "Licencia cargada", "ok");
+      toast(editingId ? "Licencia actualizada" : payload.unofficial ? "Licencia no confirmada/estimada cargada" : "Licencia cargada", "ok");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -164,7 +164,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   }
 
   async function remove(l: Leave) {
-    const kind = l.unofficial ? "licencia no oficial" : "licencia";
+    const kind = l.unofficial ? "licencia no confirmada/estimada" : "licencia";
     if (!confirm(`¿Eliminar la ${kind} de ${personName(l.personId)} (${formatDate(l.from)} – ${formatDate(l.to)})?`)) return;
     setBusyId(l.id);
     try {
@@ -174,7 +174,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         setForm(emptyForm(isAdmin ? "" : defaultPersonId, !isAdmin));
       }
       await reloadLeaves();
-      toast(l.unofficial ? "Licencia no oficial eliminada" : "Licencia eliminada", "ok");
+      toast(l.unofficial ? "Licencia no confirmada/estimada eliminada" : "Licencia eliminada", "ok");
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {
@@ -190,7 +190,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         [
           esc(personName(l.personId)),
           esc(l.type),
-          l.unofficial ? "No oficial" : "Oficial",
+          l.unofficial ? "No confirmada/estimada" : "Oficial",
           formatDate(l.from),
           formatDate(l.to),
           bd(l),
@@ -217,15 +217,15 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <h1>Licencias</h1>
           <p className="muted">
             {isAdmin
-              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo (oficiales y no oficiales)."
-              : "Consultá cómo viene el equipo y cargá licencias no oficiales para coordinar días y evitar superposiciones."}
+              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo (oficiales y no confirmadas/estimadas)."
+              : "Consultá cómo viene el equipo y cargá licencias no confirmadas/estimadas para coordinar días y evitar superposiciones."}
           </p>
         </div>
       </div>
 
       {!isAdmin && (
         <div className="capacity-note">
-          Las licencias que cargás acá son <strong>no oficiales</strong> (tentativas) y sirven para que el equipo se organice y no se choquen los días. Solo un administrador puede cargar, editar o eliminar licencias oficiales.
+          Las licencias que cargás acá son <strong>no confirmadas/estimadas</strong> y sirven para que el equipo se organice y no se choquen los días. Solo un administrador puede cargar, editar o eliminar licencias oficiales.
         </div>
       )}
       {isAdmin && people.length === 0 && (
@@ -237,10 +237,10 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
             {editingId
               ? isAdmin
                 ? "Editar licencia"
-                : "Editar licencia no oficial"
+                : "Editar licencia no confirmada/estimada"
               : isAdmin
                 ? "Cargar licencia"
-                : "Cargar licencia no oficial"}
+                : "Cargar licencia no confirmada/estimada"}
           </h2>
           <label>
             Persona
@@ -289,7 +289,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                 checked={!!form.unofficial}
                 onChange={(e) => setForm({ ...form, unofficial: e.target.checked })}
               />
-              <span>No oficial (tentativa, para coordinar días en el equipo)</span>
+              <span>No confirmada/estimada (para coordinar días en el equipo)</span>
             </label>
           )}
           {formWarnings.length > 0 && (
@@ -309,7 +309,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                   <li key={l.id}>
                     <strong>{personName(l.personId)}</strong>
                     {l.personId === form.personId ? " (misma persona)" : ""} — {l.type}
-                    {l.unofficial ? " (no oficial)" : ""}: {formatDate(l.from)} – {formatDate(l.to)}
+                    {l.unofficial ? " (no confirmada/estimada)" : ""}: {formatDate(l.from)} – {formatDate(l.to)}
                   </li>
                 ))}
                 {overlappingLeaves.length > 6 && <li>y {overlappingLeaves.length - 6} más…</li>}
@@ -335,7 +335,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
               </button>
             )}
             <button type="submit" disabled={saving}>
-              {editingId ? "Guardar cambios" : isAdmin ? "Agregar" : "Cargar no oficial"}
+              {editingId ? "Guardar cambios" : isAdmin ? "Agregar" : "Cargar no confirmada/estimada"}
             </button>
           </div>
         </form>
@@ -407,8 +407,8 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                                   {initials(p.name)}
                                 </span>
                                 <span className="wk-name">{firstName(p.name)}</span>
-                                {s.leave!.unofficial && <span className="unofficial-dot" title="No oficial">?</span>}
-                                <span className="wk-tag" title={`${s.leave!.type}${s.leave!.unofficial ? " (no oficial)" : ""}`}>
+                                {s.leave!.unofficial && <span className="unofficial-dot" title="No confirmada/estimada">?</span>}
+                                <span className="wk-tag" title={`${s.leave!.type}${s.leave!.unofficial ? " (no confirmada/estimada)" : ""}`}>
                                   {leaveIcon(s.leave!.type)}
                                 </span>
                               </li>
@@ -463,7 +463,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                         key={p.id}
                         className={`leave-bar${p.id === myPersonId ? " is-me" : ""}${s.leave!.unofficial ? " unofficial" : ""}`}
                         style={{ background: color(p.id) }}
-                        title={`${p.name}: ${s.leave!.type}${s.leave!.unofficial ? " (no oficial)" : ""}`}
+                        title={`${p.name}: ${s.leave!.type}${s.leave!.unofficial ? " (no confirmada/estimada)" : ""}`}
                       >
                         {leaveIcon(s.leave!.type)} {firstName(p.name)}
                         {s.leave!.unofficial ? " *" : ""}
@@ -536,9 +536,9 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                     <span
                       className="pill pill-unofficial"
                       style={{ marginLeft: "0.35rem" }}
-                      title={l.createdBy ? `Cargada por ${l.createdBy} (no oficial)` : "Licencia no oficial / tentativa"}
+                      title={l.createdBy ? `Cargada por ${l.createdBy} (no confirmada/estimada)` : "Licencia no confirmada/estimada"}
                     >
-                      No oficial
+                      No confirmada/estimada
                     </span>
                   )}
                 </td>
