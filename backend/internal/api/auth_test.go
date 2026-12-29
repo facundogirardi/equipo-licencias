@@ -137,12 +137,45 @@ func TestRolesAndLeaves(t *testing.T) {
 	m.want("GET", "/api/leaves", "", http.StatusForbidden)
 	m.want("POST", "/api/auth/password", `{"current":"Temporal-123","new":"Ana-definitiva-1"}`, http.StatusOK)
 
-	// el miembro ve equipo y licencias, pero solo el admin carga, edita o borra licencias
+	// el miembro ve equipo y licencias; puede cargar, editar y borrar licencias NO oficiales
 	m.want("GET", "/api/people", "", http.StatusOK)
 	m.want("GET", "/api/leaves", "", http.StatusOK)
 	leave := `{"personId":"` + p.ID + `","type":"Vacaciones","from":"2026-01-05","to":"2026-01-09","notes":""}`
-	m.want("POST", "/api/leaves", leave, http.StatusForbidden)
 
+	// aunque el miembro mande unofficial:false, se guarda como no oficial
+	rec = m.want("POST", "/api/leaves", leave, http.StatusCreated)
+	var ul struct {
+		ID         string `json:"id"`
+		Unofficial bool   `json:"unofficial"`
+		CreatedBy  string `json:"createdBy"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &ul)
+	if !ul.Unofficial || ul.CreatedBy != "ana" {
+		t.Fatalf("licencia creada por miembro = %+v, want unofficial=true createdBy=ana", ul)
+	}
+	// el miembro edita la no oficial y sigue siendo no oficial
+	rec = m.want("PUT", "/api/leaves/"+ul.ID, `{"personId":"`+p.ID+`","type":"Vacaciones","from":"2026-01-05","to":"2026-01-08","notes":"tentativa","unofficial":false}`, http.StatusOK)
+	_ = json.Unmarshal(rec.Body.Bytes(), &ul)
+	if !ul.Unofficial || ul.CreatedBy != "ana" {
+		t.Fatalf("licencia editada por miembro = %+v, want unofficial=true createdBy=ana", ul)
+	}
+	// el admin puede oficializarla
+	rec = a.want("PUT", "/api/leaves/"+ul.ID, `{"personId":"`+p.ID+`","type":"Vacaciones","from":"2026-01-05","to":"2026-01-08","notes":"aprobada","unofficial":false}`, http.StatusOK)
+	_ = json.Unmarshal(rec.Body.Bytes(), &ul)
+	if ul.Unofficial {
+		t.Fatalf("admin no pudo oficializar licencia: %+v", ul)
+	}
+	// una vez oficial, el miembro ya no puede editarla ni borrarla
+	m.want("PUT", "/api/leaves/"+ul.ID, leave, http.StatusForbidden)
+	m.want("DELETE", "/api/leaves/"+ul.ID, "", http.StatusForbidden)
+	a.want("DELETE", "/api/leaves/"+ul.ID, "", http.StatusNoContent)
+
+	// licencia no oficial creada y borrada por miembro
+	rec = m.want("POST", "/api/leaves", leave, http.StatusCreated)
+	_ = json.Unmarshal(rec.Body.Bytes(), &ul)
+	m.want("DELETE", "/api/leaves/"+ul.ID, "", http.StatusNoContent)
+
+	// licencia oficial creada por el admin: el miembro no la modifica
 	rec = a.want("POST", "/api/leaves", leave, http.StatusCreated)
 	var l struct{ ID string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &l)

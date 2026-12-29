@@ -278,10 +278,15 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
                     {d.leave.length > 0 && (
                       <WeekGroup kind="leave" icon="🌴" title="Licencia" count={d.leave.length}>
                         {d.leave.map(({ person, leave }) => (
-                          <li key={person.id} className={isMe(person) ? "is-me" : undefined} title={`${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}>
+                          <li
+                            key={person.id}
+                            className={[isMe(person) && "is-me", leave.unofficial && "unofficial"].filter(Boolean).join(" ") || undefined}
+                            title={`${leave.type}${leave.unofficial ? " (no oficial)" : ""} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}
+                          >
                             <Avatar person={person} color={color(person)} />
                             <span className="wk-name">{person.name}</span>
                             {isMe(person) && <span className="me-tag">Vos</span>}
+                            {leave.unofficial && <span className="pill pill-unofficial pill-xs">No oficial</span>}
                             <span className="wk-tag">{leaveIcon(leave.type)}</span>
                           </li>
                         ))}
@@ -387,11 +392,12 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
                   return (
                     <div
                       key={person.id}
-                      className={`leave-bar${contPrev ? " cont-prev" : ""}${contNext ? " cont-next" : ""}${isMe(person) ? " is-me" : ""}`}
+                      className={`leave-bar${contPrev ? " cont-prev" : ""}${contNext ? " cont-next" : ""}${isMe(person) ? " is-me" : ""}${leave.unofficial ? " unofficial" : ""}`}
                       style={{ background: color(person) }}
-                      title={`${person.name}: ${leave.type} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}
+                      title={`${person.name}: ${leave.type}${leave.unofficial ? " (no oficial)" : ""} (${formatDate(leave.from)} – ${formatDate(leave.to)})`}
                     >
                       {leaveIcon(leave.type)} {firstName(person.name)}
+                      {leave.unofficial ? " *" : ""}
                     </div>
                   );
                 })}
@@ -448,7 +454,9 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
                         {person.name} {isMe(person) && <span className="me-tag">Vos</span>}
                       </div>
                       <div className="small muted">
-                        {leaveIcon(leave.type)} {leave.type} · hasta {formatDate(leave.to)}
+                        {leaveIcon(leave.type)} {leave.type}
+                        {leave.unofficial && <> · <strong>No oficial</strong></>}
+                        {" "}· hasta {formatDate(leave.to)}
                       </div>
                     </div>
                   </li>

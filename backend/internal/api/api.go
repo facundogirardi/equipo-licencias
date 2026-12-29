@@ -52,9 +52,9 @@ func (s *Server) Handler(staticDir string) http.Handler {
 
 	mux.HandleFunc("GET /api/leave-types", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, model.LeaveTypes) })
 	mux.HandleFunc("GET /api/leaves", s.listLeaves)
-	mux.HandleFunc("POST /api/leaves", s.adminOnly(s.createLeave))
-	mux.HandleFunc("PUT /api/leaves/{id}", s.adminOnly(s.updateLeave))
-	mux.HandleFunc("DELETE /api/leaves/{id}", s.adminOnly(s.deleteLeave))
+	mux.HandleFunc("POST /api/leaves", s.createLeave)
+	mux.HandleFunc("PUT /api/leaves/{id}", s.updateLeave)
+	mux.HandleFunc("DELETE /api/leaves/{id}", s.deleteLeave)
 
 	mux.HandleFunc("GET /api/holidays", s.listHolidays)
 	mux.HandleFunc("POST /api/holidays/extra", s.adminOnly(s.createExtraHoliday))
@@ -200,11 +200,12 @@ func (s *Server) deletePerson(w http.ResponseWriter, r *http.Request) {
 // ---------- licencias ----------
 
 type leaveInput struct {
-	PersonID string `json:"personId"`
-	Type     string `json:"type"`
-	From     string `json:"from"`
-	To       string `json:"to"`
-	Notes    string `json:"notes"`
+	PersonID   string `json:"personId"`
+	Type       string `json:"type"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	Notes      string `json:"notes"`
+	Unofficial bool   `json:"unofficial"`
 }
 
 func (s *Server) validateLeave(ctx context.Context, in *leaveInput) (int, error) {
@@ -245,6 +246,19 @@ func (s *Server) listLeaves(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, leaves)
 }
 
+func (s *Server) findLeave(ctx context.Context, id string) (*model.Leave, error) {
+	leaves, err := s.Store.ListLeaves(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range leaves {
+		if leaves[i].ID == id {
+			return &leaves[i], nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
 func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 	var in leaveInput
 	if !decode(w, r, &in) {
@@ -254,8 +268,14 @@ func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, err.Error())
 		return
 	}
+	u, _ := userFrom(r.Context())
+	unofficial := in.Unofficial
+	if u.Role != model.RoleAdmin {
+		unofficial = true
+	}
 	l, err := s.Store.CreateLeave(r.Context(), model.Leave{
-		PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes, CreatedAt: time.Now().UTC(),
+		PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes,
+		Unofficial: unofficial, CreatedBy: u.Username, CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		internalErr(w, err)
@@ -265,6 +285,7 @@ func (s *Server) createLeave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	var in leaveInput
 	if !decode(w, r, &in) {
 		return
@@ -273,7 +294,24 @@ func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, err.Error())
 		return
 	}
-	l := model.Leave{ID: r.PathValue("id"), PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes}
+	prev, err := s.findLeave(r.Context(), id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	u, _ := userFrom(r.Context())
+	unofficial := in.Unofficial
+	if u.Role != model.RoleAdmin {
+		if !prev.Unofficial {
+			writeErr(w, http.StatusForbidden, "solo un administrador puede modificar una licencia oficial")
+			return
+		}
+		unofficial = true
+	}
+	l := model.Leave{
+		ID: id, PersonID: in.PersonID, Type: in.Type, From: in.From, To: in.To, Notes: in.Notes,
+		Unofficial: unofficial, CreatedBy: prev.CreatedBy,
+	}
 	if err := s.Store.UpdateLeave(r.Context(), l); err != nil {
 		storeErr(w, err)
 		return
@@ -282,7 +320,20 @@ func (s *Server) updateLeave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteLeave(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteLeave(r.Context(), r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	u, _ := userFrom(r.Context())
+	if u.Role != model.RoleAdmin {
+		prev, err := s.findLeave(r.Context(), id)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		if !prev.Unofficial {
+			writeErr(w, http.StatusForbidden, "solo un administrador puede eliminar una licencia oficial")
+			return
+		}
+	}
+	if err := s.Store.DeleteLeave(r.Context(), id); err != nil {
 		storeErr(w, err)
 		return
 	}

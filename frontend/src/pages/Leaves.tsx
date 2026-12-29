@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { DateInput } from "../components/DateInput";
-import { ReadOnlyNotice } from "../components/UserMenu";
 import { toast } from "../components/Toast";
 import { dayStatus, type AppData } from "../data";
 import {
@@ -22,7 +21,14 @@ import {
 import { firstName, initials, leaveIcon, personColor } from "../people";
 import type { Leave, LeaveInput, User } from "../types";
 
-const emptyForm = (personId = ""): LeaveInput => ({ personId, type: "Vacaciones", from: todayISO(), to: todayISO(), notes: "" });
+const emptyForm = (personId = "", unofficial = false): LeaveInput => ({
+  personId,
+  type: "Vacaciones",
+  from: todayISO(),
+  to: todayISO(),
+  notes: "",
+  unofficial,
+});
 const shortMonth = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase();
 
 function weekLabel(monday: string): string {
@@ -35,9 +41,9 @@ function weekLabel(monday: string): string {
 export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: User }) {
   const { people, allPeople, leaves, leaveTypes, holidaysByDate, teamHODays, schedule, ensureYears, personName, reloadLeaves, isAdmin } = data;
   const myPersonId = currentUser.personId || "";
-  const defaultPersonId = isAdmin ? "" : myPersonId;
+  const defaultPersonId = myPersonId;
   const currentYear = new Date().getFullYear();
-  const [form, setForm] = useState<LeaveInput>(() => emptyForm(defaultPersonId));
+  const [form, setForm] = useState<LeaveInput>(() => emptyForm(isAdmin ? "" : defaultPersonId, !isAdmin));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,15 +61,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   const weekStart = mondayOf(cursor);
   const monthPrefix = toISO(new Date(viewYear, viewMonth, 1)).slice(0, 7);
 
-  // si no es admin, nunca queda en modo edición
-  useEffect(() => {
-    if (!isAdmin && editingId) {
-      setEditingId(null);
-      setForm(emptyForm());
-    }
-  }, [isAdmin, editingId]);
-
-  const canModify = (_l: Leave) => isAdmin;
+  const canModify = (l: Leave) => isAdmin || !!l.unofficial;
 
   // necesitamos los feriados de todos los años que tocan las licencias y la vista del equipo
   useEffect(() => {
@@ -103,6 +101,10 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
         `Incluye feriado(s) que no se descuentan: ${inner.map((d) => `${formatDate(d)} (${holidaysByDate.get(d)![0].name})`).join(", ")}.`,
       );
   }
+  const overlappingLeaves = useMemo(() => {
+    if (!validRange) return [];
+    return leaves.filter((l) => l.id !== editingId && l.from <= form.to && l.to >= form.from);
+  }, [leaves, editingId, validRange, form.from, form.to]);
 
   const years = useMemo(() => {
     const s = new Set<string>([String(currentYear)]);
@@ -134,19 +136,20 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const personId = isAdmin ? form.personId : myPersonId;
+    const personId = form.personId;
     if (!personId) return setError("Elegí una persona");
     if (!form.from || !form.to) return setError("Completá las fechas (DD/MM/AAAA)");
     if (edgeProblems.length > 0 && !confirm(`Atención:\n\n${formWarnings.join("\n")}\n\n¿Querés cargar la licencia igual?`)) return;
     if (form.to < form.from) return setError("La fecha 'hasta' no puede ser anterior a 'desde'");
     setSaving(true);
     try {
-      const payload = { ...form, personId };
+      const payload: LeaveInput = { ...form, personId, unofficial: isAdmin ? !!form.unofficial : true };
       if (editingId) await api.updateLeave(editingId, payload);
       else await api.createLeave(payload);
       await reloadLeaves();
-      setForm(emptyForm(isAdmin ? personId : myPersonId));
+      setForm(emptyForm(isAdmin ? personId : defaultPersonId, !isAdmin));
       setEditingId(null);
+      toast(editingId ? "Licencia actualizada" : payload.unofficial ? "Licencia no oficial cargada" : "Licencia cargada", "ok");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -156,21 +159,22 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
 
   function startEdit(l: Leave) {
     setEditingId(l.id);
-    setForm({ personId: l.personId, type: l.type, from: l.from, to: l.to, notes: l.notes });
+    setForm({ personId: l.personId, type: l.type, from: l.from, to: l.to, notes: l.notes, unofficial: !!l.unofficial });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function remove(l: Leave) {
-    if (!confirm(`¿Eliminar la licencia de ${personName(l.personId)} (${formatDate(l.from)} – ${formatDate(l.to)})?`)) return;
+    const kind = l.unofficial ? "licencia no oficial" : "licencia";
+    if (!confirm(`¿Eliminar la ${kind} de ${personName(l.personId)} (${formatDate(l.from)} – ${formatDate(l.to)})?`)) return;
     setBusyId(l.id);
     try {
       await api.deleteLeave(l.id);
       if (editingId === l.id) {
         setEditingId(null);
-        setForm(emptyForm(defaultPersonId));
+        setForm(emptyForm(isAdmin ? "" : defaultPersonId, !isAdmin));
       }
       await reloadLeaves();
-      toast("Licencia eliminada", "ok");
+      toast(l.unofficial ? "Licencia no oficial eliminada" : "Licencia eliminada", "ok");
     } catch (err) {
       toast((err as Error).message, "error");
     } finally {
@@ -181,9 +185,17 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   function exportCSV() {
     const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const lines = [
-      ["Persona", "Tipo", "Desde", "Hasta", "Días hábiles", "Notas"].join(";"),
+      ["Persona", "Tipo", "Estado", "Desde", "Hasta", "Días hábiles", "Notas"].join(";"),
       ...filtered.map((l) =>
-        [esc(personName(l.personId)), esc(l.type), formatDate(l.from), formatDate(l.to), bd(l), esc(l.notes)].join(";"),
+        [
+          esc(personName(l.personId)),
+          esc(l.type),
+          l.unofficial ? "No oficial" : "Oficial",
+          formatDate(l.from),
+          formatDate(l.to),
+          bd(l),
+          esc(l.notes),
+        ].join(";"),
       ),
     ];
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -194,9 +206,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
     URL.revokeObjectURL(a.href);
   }
 
-  const formPeople = isAdmin
-    ? allPeople.filter((p) => !p.inactive || p.id === form.personId)
-    : allPeople.filter((p) => p.id === myPersonId);
+  const formPeople = allPeople.filter((p) => !p.inactive || p.id === form.personId);
 
   const showActions = isAdmin || filtered.some((l) => canModify(l));
 
@@ -207,28 +217,39 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           <h1>Licencias</h1>
           <p className="muted">
             {isAdmin
-              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo."
-              : "Consultá cómo viene el equipo y las licencias cargadas. Solo un administrador puede agregar, editar o eliminar licencias."}
+              ? "Vacaciones, enfermedad, estudio y demás ausencias del equipo (oficiales y no oficiales)."
+              : "Consultá cómo viene el equipo y cargá licencias no oficiales para coordinar días y evitar superposiciones."}
           </p>
         </div>
       </div>
 
-      {!isAdmin && <ReadOnlyNotice what="las licencias" />}
+      {!isAdmin && (
+        <div className="capacity-note">
+          Las licencias que cargás acá son <strong>no oficiales</strong> (tentativas) y sirven para que el equipo se organice y no se choquen los días. Solo un administrador puede cargar, editar o eliminar licencias oficiales.
+        </div>
+      )}
       {isAdmin && people.length === 0 && (
         <p className="muted">Primero agregá personas en la pestaña <a href="#equipo">Equipo</a>.</p>
       )}
-      {isAdmin && people.length > 0 && (
+      {people.length > 0 && (
         <form className="card form-grid" onSubmit={submit}>
-          <h2>{editingId ? "Editar licencia" : "Cargar licencia"}</h2>
+          <h2>
+            {editingId
+              ? isAdmin
+                ? "Editar licencia"
+                : "Editar licencia no oficial"
+              : isAdmin
+                ? "Cargar licencia"
+                : "Cargar licencia no oficial"}
+          </h2>
           <label>
             Persona
             <select
-              value={isAdmin ? form.personId : myPersonId}
-              disabled={!isAdmin}
+              value={form.personId}
               onChange={(e) => setForm({ ...form, personId: e.target.value })}
               required
             >
-              {isAdmin && <option value="">— Elegir —</option>}
+              <option value="">— Elegir —</option>
               {formPeople.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -261,11 +282,38 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
             Notas
             <input value={form.notes} maxLength={500} placeholder="Opcional" onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </label>
+          {isAdmin && (
+            <label className="checkbox-row span-all">
+              <input
+                type="checkbox"
+                checked={!!form.unofficial}
+                onChange={(e) => setForm({ ...form, unofficial: e.target.checked })}
+              />
+              <span>No oficial (tentativa, para coordinar días en el equipo)</span>
+            </label>
+          )}
           {formWarnings.length > 0 && (
             <div className={`leave-warning span-all${bd(form) === 0 ? " strong" : ""}`}>
               {formWarnings.map((w) => (
                 <div key={w}>⚠ {w}</div>
               ))}
+            </div>
+          )}
+          {overlappingLeaves.length > 0 && (
+            <div className="leave-warning overlap span-all">
+              <strong>
+                ⚠ Se superpone con {overlappingLeaves.length} licencia{overlappingLeaves.length === 1 ? "" : "s"} ya cargada{overlappingLeaves.length === 1 ? "" : "s"}:
+              </strong>
+              <ul className="overlap-list">
+                {overlappingLeaves.slice(0, 6).map((l) => (
+                  <li key={l.id}>
+                    <strong>{personName(l.personId)}</strong>
+                    {l.personId === form.personId ? " (misma persona)" : ""} — {l.type}
+                    {l.unofficial ? " (no oficial)" : ""}: {formatDate(l.from)} – {formatDate(l.to)}
+                  </li>
+                ))}
+                {overlappingLeaves.length > 6 && <li>y {overlappingLeaves.length - 6} más…</li>}
+              </ul>
             </div>
           )}
           <div className="form-footer span-all">
@@ -280,14 +328,14 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                 className="secondary"
                 onClick={() => {
                   setEditingId(null);
-                  setForm(emptyForm(defaultPersonId));
+                  setForm(emptyForm(isAdmin ? "" : defaultPersonId, !isAdmin));
                 }}
               >
                 Cancelar
               </button>
             )}
             <button type="submit" disabled={saving}>
-              {editingId ? "Guardar cambios" : "Agregar"}
+              {editingId ? "Guardar cambios" : isAdmin ? "Agregar" : "Cargar no oficial"}
             </button>
           </div>
         </form>
@@ -354,12 +402,13 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                         {onLeave.length > 0 ? (
                           <ul className="ov-leaves">
                             {onLeave.map(({ p, s }) => (
-                              <li key={p.id} className={p.id === myPersonId ? "is-me" : undefined}>
+                              <li key={p.id} className={[p.id === myPersonId && "is-me", s.leave!.unofficial && "unofficial"].filter(Boolean).join(" ") || undefined}>
                                 <span className="avatar avatar-sm" style={{ background: color(p.id) }}>
                                   {initials(p.name)}
                                 </span>
                                 <span className="wk-name">{firstName(p.name)}</span>
-                                <span className="wk-tag" title={s.leave!.type}>
+                                {s.leave!.unofficial && <span className="unofficial-dot" title="No oficial">?</span>}
+                                <span className="wk-tag" title={`${s.leave!.type}${s.leave!.unofficial ? " (no oficial)" : ""}`}>
                                   {leaveIcon(s.leave!.type)}
                                 </span>
                               </li>
@@ -412,11 +461,12 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                     {onLeave.map(({ p, s }) => (
                       <div
                         key={p.id}
-                        className={`leave-bar${p.id === myPersonId ? " is-me" : ""}`}
+                        className={`leave-bar${p.id === myPersonId ? " is-me" : ""}${s.leave!.unofficial ? " unofficial" : ""}`}
                         style={{ background: color(p.id) }}
-                        title={`${p.name}: ${s.leave!.type}`}
+                        title={`${p.name}: ${s.leave!.type}${s.leave!.unofficial ? " (no oficial)" : ""}`}
                       >
                         {leaveIcon(s.leave!.type)} {firstName(p.name)}
+                        {s.leave!.unofficial ? " *" : ""}
                       </div>
                     ))}
                   </div>
@@ -482,6 +532,15 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
                 </td>
                 <td>
                   <span className="pill">{l.type}</span>
+                  {l.unofficial && (
+                    <span
+                      className="pill pill-unofficial"
+                      style={{ marginLeft: "0.35rem" }}
+                      title={l.createdBy ? `Cargada por ${l.createdBy} (no oficial)` : "Licencia no oficial / tentativa"}
+                    >
+                      No oficial
+                    </span>
+                  )}
                 </td>
                 <td>{formatDate(l.from)}</td>
                 <td>{formatDate(l.to)}</td>

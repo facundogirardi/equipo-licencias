@@ -26,6 +26,9 @@ export interface Leave {
   from: string; // YYYY-MM-DD
   to: string; // YYYY-MM-DD
   notes: string;
+  /** true = licencia tentativa/no oficial cargada para coordinar días en el equipo */
+  unofficial?: boolean;
+  createdBy?: string;
   createdAt?: string;
 }
 
@@ -38,7 +41,7 @@ export interface Holiday {
   source: "nacional" | "extra";
 }
 
-export type LeaveInput = Omit<Leave, "id" | "createdAt">;
+export type LeaveInput = Omit<Leave, "id" | "createdAt" | "createdBy">;
 export type PersonInput = Pick<Person, "name" | "email" | "homeOfficeDays" | "workMode"> & { inactive?: boolean };
 
 export type DayKind = "feriado" | "homeoffice";

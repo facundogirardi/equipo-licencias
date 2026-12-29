@@ -28,13 +28,15 @@ var WorkModes = []string{WorkModeStandard, WorkModeOneDay, WorkModeRemote}
 
 // Leave es una licencia cargada para una persona. Fechas en formato YYYY-MM-DD, ambas inclusive.
 type Leave struct {
-	ID        string    `json:"id" firestore:"-"`
-	PersonID  string    `json:"personId" firestore:"personId"`
-	Type      string    `json:"type" firestore:"type"`
-	From      string    `json:"from" firestore:"from"`
-	To        string    `json:"to" firestore:"to"`
-	Notes     string    `json:"notes" firestore:"notes"`
-	CreatedAt time.Time `json:"createdAt" firestore:"createdAt"`
+	ID         string    `json:"id" firestore:"-"`
+	PersonID   string    `json:"personId" firestore:"personId"`
+	Type       string    `json:"type" firestore:"type"`
+	From       string    `json:"from" firestore:"from"`
+	To         string    `json:"to" firestore:"to"`
+	Notes      string    `json:"notes" firestore:"notes"`
+	Unofficial bool      `json:"unofficial" firestore:"unofficial"`
+	CreatedBy  string    `json:"createdBy,omitempty" firestore:"createdBy,omitempty"`
+	CreatedAt  time.Time `json:"createdAt" firestore:"createdAt"`
 }
 
 // ExtraHoliday es un día cargado a mano: un feriado / día no laborable (ej: Día del Bancario)
