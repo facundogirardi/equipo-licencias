@@ -50,6 +50,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filterPerson, setFilterPerson] = useState("");
   const [filterYear, setFilterYear] = useState(String(currentYear));
+  const [filterMonth, setFilterMonth] = useState("");
 
   // vista rápida del equipo (semanal / mensual); en fin de semana arranca en la próxima semana laboral
   const today = todayISO();
@@ -112,10 +113,33 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
     return [...s].sort().reverse();
   }, [leaves, currentYear]);
 
+  const leaveTouchesMonth = (l: Leave, year: string, month: string) => {
+    if (!month) return true;
+    if (year) {
+      const ym = `${year}-${month}`;
+      return l.from.slice(0, 7) <= ym && l.to.slice(0, 7) >= ym;
+    }
+    const startY = Number(l.from.slice(0, 4));
+    const startM = Number(l.from.slice(5, 7));
+    const endY = Number(l.to.slice(0, 4));
+    const endM = Number(l.to.slice(5, 7));
+    const targetM = Number(month);
+    for (let y = startY, m = startM; y < endY || (y === endY && m <= endM); ) {
+      if (m === targetM) return true;
+      m++;
+      if (m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+    return false;
+  };
+
   const filtered = leaves.filter(
     (l) =>
       (!filterPerson || l.personId === filterPerson) &&
-      (!filterYear || l.from.startsWith(filterYear) || l.to.startsWith(filterYear)),
+      (!filterYear || l.from.startsWith(filterYear) || l.to.startsWith(filterYear)) &&
+      leaveTouchesMonth(l, filterYear, filterMonth),
   );
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
@@ -225,7 +249,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
 
       {!isAdmin && (
         <div className="capacity-note">
-          Las licencias que cargás acá son <strong>no confirmadas/estimadas</strong> y sirven para que el equipo se organice y no se choquen los días. Solo un administrador puede cargar, editar o eliminar licencias oficiales.
+          Las licencias que cargás acá son <strong>no confirmadas/estimadas</strong> y sirven para que el equipo se organice y no se choquen los días.
         </div>
       )}
       {isAdmin && people.length === 0 && (
@@ -301,9 +325,7 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
           )}
           {overlappingLeaves.length > 0 && (
             <div className="leave-warning overlap span-all">
-              <strong>
-                ⚠ Se superpone con {overlappingLeaves.length} licencia{overlappingLeaves.length === 1 ? "" : "s"} ya cargada{overlappingLeaves.length === 1 ? "" : "s"}:
-              </strong>
+              <span aria-hidden="true">⚠</span>
               <ul className="overlap-list">
                 {overlappingLeaves.slice(0, 6).map((l) => (
                   <li key={l.id}>
@@ -493,6 +515,14 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
             <option value="">Todos los años</option>
             {years.map((y) => (
               <option key={y}>{y}</option>
+            ))}
+          </select>
+          <select value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)} aria-label="Filtrar por mes">
+            <option value="">Todos los meses</option>
+            {MONTHS.map((m, i) => (
+              <option key={m} value={String(i + 1).padStart(2, "0")}>
+                {m}
+              </option>
             ))}
           </select>
           {isAdmin && (
