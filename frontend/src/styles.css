@@ -38,14 +38,14 @@
   --teamho-fg: #0e7490;
   --warn-bg: #fffbeb;
 
-  --radius: 12px;
-  --radius-sm: 8px;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -6px rgba(15, 23, 42, 0.07);
-  --shadow-lg: 0 20px 50px -12px rgba(15, 23, 42, 0.28);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 1px rgba(15, 23, 42, 0.02);
+  --shadow: 0 2px 6px rgba(15, 23, 42, 0.05), 0 10px 24px -12px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 22px 54px -12px rgba(15, 23, 42, 0.28);
 
-  --topbar-h: 56px;
-  --bottomnav-h: 62px;
+  --topbar-h: 60px;
+  --bottomnav-h: 64px;
 
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--text);
@@ -98,7 +98,13 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
-body { min-height: 100vh; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 420px at 10% -8%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 65%),
+    radial-gradient(900px 360px at 95% -12%, color-mix(in srgb, var(--teamho) 7%, transparent), transparent 60%),
+    var(--bg);
+}
 h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.25rem; letter-spacing: -0.025em; font-weight: 700; }
 h2 { font-size: 1rem; margin: 1.5rem 0 0.65rem; letter-spacing: -0.015em; font-weight: 650; }
 p { margin: 0.25rem 0; }
@@ -140,11 +146,12 @@ a:hover { text-decoration: underline; }
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  border-radius: 8px;
+  width: 2.05rem;
+  height: 2.05rem;
+  border-radius: 10px;
   color: #fff;
-  background: var(--primary);
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 60%, #0891b2 100%);
+  box-shadow: 0 4px 12px -3px rgba(79, 70, 229, 0.45);
   flex-shrink: 0;
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; font-size: 0.95rem; }
@@ -411,7 +418,23 @@ button.round { width: 2.15rem; height: 2.15rem; padding: 0; border-radius: 999px
 button.round:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: var(--muted); }
 
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1.1rem; }
-.stat { display: flex; gap: 0.75rem; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 0.95rem; min-width: 0; box-shadow: var(--shadow-sm); }
+.stat {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.95rem 1.05rem;
+  min-width: 0;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.stat:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+  border-color: var(--border-strong);
+}
 .stat > div:last-child { min-width: 0; }
 .stat-icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 10px; flex-shrink: 0; }
 .stat-value { font-size: 1.45rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
@@ -957,3 +980,92 @@ label.check { flex-direction: row; align-items: center; gap: 0.5rem; cursor: poi
 .leave-warning.overlap { display: flex; align-items: flex-start; gap: 0.5rem; }
 .overlap-list { margin: 0; padding-left: 1.1rem; }
 .overlap-list li { margin: 0.12rem 0; }
+
+/* ---------- vigencia de la modalidad ---------- */
+.effective-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.25rem;
+  flex-wrap: wrap;
+  border-left: 3.5px solid var(--primary);
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--primary-soft) 65%, var(--surface)) 0%, var(--surface) 58%);
+  box-shadow: var(--shadow);
+}
+.effective-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.effective-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.effective-badge-icon {
+  width: 2.3rem;
+  height: 2.3rem;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+.effective-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.effective-controls .date-input {
+  width: 152px;
+}
+.effective-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: linear-gradient(90deg, var(--primary-soft) 0%, color-mix(in srgb, var(--teamho-bg) 55%, var(--surface)) 100%);
+  color: var(--office-fg);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.87rem;
+  box-shadow: var(--shadow-sm);
+}
+.effective-banner-icon { font-size: 1rem; flex-shrink: 0; }
+.pill-effective-future {
+  background: var(--teamho-bg);
+  color: var(--teamho-fg);
+  border: 1px solid color-mix(in srgb, var(--teamho) 28%, transparent);
+}
+.pill-effective-active {
+  background: var(--ho-bg);
+  color: var(--ho-fg);
+  border: 1px solid color-mix(in srgb, var(--ho) 28%, transparent);
+}
+
+/* ---------- polish móvil (Web + APK WebView) ---------- */
+@media (max-width: 760px) {
+  .effective-card { padding: 0.85rem; }
+  .effective-controls { width: 100%; }
+  .effective-controls label.inline-field { flex: 1 1 100%; justify-content: space-between; }
+  .effective-controls .date-input { width: 145px; }
+  .tabs {
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    box-shadow: 0 -4px 18px -8px rgba(15, 23, 42, 0.14);
+  }
+  .tab { border-radius: 10px; }
+  .tab.active {
+    box-shadow: inset 0 2px 0 var(--primary);
+  }
+}

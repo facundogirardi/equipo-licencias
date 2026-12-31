@@ -217,6 +217,15 @@ export function CalendarPage({ data, currentUser }: { data: AppData; currentUser
         <p className="muted">Todavía no hay personas cargadas. El administrador las agrega en la pestaña <a href="#equipo">Equipo</a>.</p>
       )}
 
+      {settings.modeEffectiveFrom && settings.modeEffectiveFrom > today && (
+        <div className="effective-banner">
+          <span className="effective-banner-icon" aria-hidden="true">📅</span>
+          <span>
+            La modalidad presencial / home office definida rige a partir del <strong>{formatDate(settings.modeEffectiveFrom)}</strong>.
+          </span>
+        </div>
+      )}
+
       {!data.isAdmin && memberChanges.length > 0 && (
         <div className="capacity-note member-changes-banner">
           ✎ Esta {view === "semana" ? "semana" : "mes"} tiene{" "}

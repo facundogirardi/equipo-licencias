@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Degradé índigo → violeta, igual que la marca de la web. -->
+<!-- Degradé índigo → cian, igual que la marca de la web. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
         android:angle="315"
         android:startColor="@color/brand"
+        android:centerColor="@color/brand_mid"
         android:endColor="@color/brand_end" />
 </shape>

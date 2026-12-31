@@ -444,6 +444,13 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "el máximo de personas en la oficina debe estar entre 0 (sin límite) y 500")
 		return
 	}
+	in.ModeEffectiveFrom = strings.TrimSpace(in.ModeEffectiveFrom)
+	if in.ModeEffectiveFrom != "" {
+		if _, err := time.Parse(time.DateOnly, in.ModeEffectiveFrom); err != nil {
+			writeErr(w, http.StatusBadRequest, "la fecha de vigencia debe tener formato AAAA-MM-DD")
+			return
+		}
+	}
 	in.Normalize()
 	if err := s.Store.SaveSettings(r.Context(), in); err != nil {
 		internalErr(w, err)

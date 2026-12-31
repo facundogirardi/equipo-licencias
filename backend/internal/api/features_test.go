@@ -152,3 +152,19 @@ func TestAllowMemberPasswordChange(t *testing.T) {
 	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"allowMemberPasswordChange":false}`, http.StatusOK)
 	m.want("POST", "/api/auth/password", `{"current":"Ana-definitiva-2","new":"Ana-definitiva-3"}`, http.StatusForbidden)
 }
+
+func TestSettingsModeEffectiveFrom(t *testing.T) {
+	h, _ := newTestServer(t)
+	a := adminClient(t, h)
+
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"modeEffectiveFrom":"04-01-2027"}`, http.StatusBadRequest)
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"modeEffectiveFrom":"2027-01-04"}`, http.StatusOK)
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); !strings.Contains(body, `"modeEffectiveFrom":"2027-01-04"`) {
+		t.Fatalf("modeEffectiveFrom guardado = %s", body)
+	}
+	// limpiar la fecha (vuelve a regir siempre)
+	a.want("PUT", "/api/settings", `{"alertWeeks":8,"maxOffice":6,"modeEffectiveFrom":""}`, http.StatusOK)
+	if body := a.want("GET", "/api/settings", "", http.StatusOK).Body.String(); strings.Contains(body, "2027-01-04") {
+		t.Fatalf("modeEffectiveFrom debería haberse limpiado: %s", body)
+	}
+}

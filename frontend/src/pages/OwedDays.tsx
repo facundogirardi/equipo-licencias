@@ -106,6 +106,11 @@ export function OwedDaysPage({ data }: { data: AppData }) {
           ⚠ <strong>{debtorsCount}</strong> persona{debtorsCount === 1 ? "" : "s"} con saldo de días presenciales pendiente en el período analizado.
         </div>
       )}
+      {data.settings.modeEffectiveFrom && (
+        <p className="muted small hint" style={{ marginTop: "0.2rem" }}>
+          📅 Se contabilizan los días presenciales a partir del <strong>{formatDate(data.settings.modeEffectiveFrom)}</strong>.
+        </p>
+      )}
 
       <div className="table-wrap">
         <table>

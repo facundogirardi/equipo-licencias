@@ -14,9 +14,11 @@ export interface Schedule {
   exceptions: Map<string, HOException>;
   /** alertas aceptadas, por id (kind_personId_fecha) */
   acks: Map<string, AlertAck>;
+  /** fecha (YYYY-MM-DD) desde la cual rige la modalidad presencial / home office definida */
+  modeEffectiveFrom?: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8, maxOffice: 6, allowMemberPasswordChange: false };
+export const DEFAULT_SETTINGS: Settings = { alertWeeks: 8, maxOffice: 6, allowMemberPasswordChange: false, modeEffectiveFrom: "" };
 
 export const ackId = (kind: AlertKind, personId: string, date: string) => `${kind}_${personId}_${date}`;
 
@@ -136,8 +138,9 @@ export function useAppData(isAdmin: boolean): AppData {
       teamHODays,
       exceptions: new Map(hoExceptions.map((e) => [e.id, e])),
       acks: new Map(alertAcks.map((a) => [a.id, a])),
+      modeEffectiveFrom: settings.modeEffectiveFrom || "",
     }),
-    [leaves, holidaysByDate, teamHODays, hoExceptions, alertAcks],
+    [leaves, holidaysByDate, teamHODays, hoExceptions, alertAcks, settings.modeEffectiveFrom],
   );
 
   const people = useMemo(() => allPeople.filter((p) => !p.inactive), [allPeople]);
@@ -251,17 +254,24 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
     const date = addDays(monday, i);
     return { date, r: dayStatus(date, person, s) };
   });
+  const effectiveFrom = s.modeEffectiveFrom || "";
+  const effectiveDays = effectiveFrom ? days.filter((d) => d.date >= effectiveFrom) : days;
   const working = days.filter((d) => d.r.status === "office" || d.r.status === "homeoffice");
   const presencial = working.filter((d) => d.r.status === "office").length;
+  // si la semana completa es anterior a la fecha de vigencia de la modalidad, no se exige mínimo ni se alerta
+  if (effectiveFrom && effectiveDays.length === 0) {
+    return { person, days, presencial, required: 0, alerts: [], accepted: [] };
+  }
+  const effectiveWorking = effectiveDays.filter((d) => d.r.status === "office" || d.r.status === "homeoffice");
   // excepciones de home office autorizadas/con motivo (no un "Cambio puntual" de miembro) no exigen recuperar
   const isExcusedHO = (d: { r: DayResult }) =>
     !!d.r.exception && d.r.exception.homeOffice && d.r.exception.note !== "Cambio puntual";
   // los días de HO general y las excepciones de HO autorizadas no se pueden exigir presenciales
-  const possibleOffice = working.filter((d) => !d.r.teamHO && !isExcusedHO(d)).length;
+  const possibleOffice = effectiveWorking.filter((d) => !d.r.teamHO && !isExcusedHO(d)).length;
   // si un HO general cae en uno de sus días presenciales, esa semana alcanza con 1 día en la oficina
-  const lostOfficeDay = days.some((d) => d.r.teamHO && !d.r.patternHO);
+  const lostOfficeDay = effectiveDays.some((d) => d.r.teamHO && !d.r.patternHO);
   // cada licencia o excepción de HO autorizada en un día presencial se descuenta del mínimo (no hace falta recuperarlo)
-  const excusedOfficeDays = days.filter((d) => !d.r.patternHO && (d.r.status === "leave" || isExcusedHO(d))).length;
+  const excusedOfficeDays = effectiveDays.filter((d) => !d.r.patternHO && (d.r.status === "leave" || isExcusedHO(d))).length;
   const min = lostOfficeDay ? Math.min(minPresencial(person), 1) : minPresencial(person);
   const required = Math.max(0, Math.min(min - excusedOfficeDays, possibleOffice));
   const alerts: WeekAlert[] = [];
@@ -273,7 +283,7 @@ export function checkWeek(person: Person, monday: string, s: Schedule): WeekChec
       monday,
       presencial,
       required,
-      hoDays: working.filter((d) => d.r.status === "homeoffice" && !d.r.teamHO).map((d) => d.date),
+      hoDays: effectiveWorking.filter((d) => d.r.status === "homeoffice" && !d.r.teamHO).map((d) => d.date),
     });
   }
   const isAcked = (a: WeekAlert) => s.acks.has(ackId(a.kind, person.id, monday));
@@ -296,6 +306,7 @@ export const officeOn = (date: string, people: Person[], s: Schedule) => people.
 /** Alerta si ese día van más personas a la oficina que el máximo (max 0 = sin límite). */
 export function checkOfficeFull(date: string, people: Person[], s: Schedule, max: number): { alert?: OfficeFullAlert; accepted: boolean } {
   if (max <= 0 || isWeekend(date) || s.holidaysByDate.has(date)) return { accepted: false };
+  if (s.modeEffectiveFrom && date < s.modeEffectiveFrom) return { accepted: false };
   const office = officeOn(date, people, s);
   if (office.length <= max) return { accepted: false };
   return { alert: { kind: "oficina-llena", date, office, max }, accepted: s.acks.has(ackId("oficina-llena", "", date)) };

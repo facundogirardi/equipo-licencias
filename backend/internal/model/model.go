@@ -130,6 +130,9 @@ type Settings struct {
 	// AllowMemberPasswordChange: si los miembros pueden cambiar su propia contraseña
 	// cuando ya no tienen clave temporal. Por defecto false (oculto/desactivado).
 	AllowMemberPasswordChange bool `json:"allowMemberPasswordChange" firestore:"allowMemberPasswordChange"`
+	// ModeEffectiveFrom: fecha (YYYY-MM-DD) a partir de la cual rige la modalidad presencial /
+	// home office definida. Vacío = rige siempre.
+	ModeEffectiveFrom string `json:"modeEffectiveFrom,omitempty" firestore:"modeEffectiveFrom"`
 }
 
 const (

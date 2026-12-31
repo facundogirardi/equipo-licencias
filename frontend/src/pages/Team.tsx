@@ -3,7 +3,7 @@ import { api } from "../api";
 import { ReadOnlyNotice } from "../components/UserMenu";
 import { toast } from "../components/Toast";
 import { workModeInfo, type AppData } from "../data";
-import { WEEKDAYS } from "../dates";
+import { WEEKDAYS, formatDate } from "../dates";
 import type { Person } from "../types";
 
 export function TeamPage({ data }: { data: AppData }) {
@@ -89,6 +89,14 @@ export function TeamPage({ data }: { data: AppData }) {
       </div>
 
       {!isAdmin && <ReadOnlyNotice what="el equipo" />}
+      {settings.modeEffectiveFrom && (
+        <div className="effective-banner">
+          <span className="effective-banner-icon" aria-hidden="true">📅</span>
+          <span>
+            La modalidad presencial / home office definida rige desde el <strong>{formatDate(settings.modeEffectiveFrom)}</strong>.
+          </span>
+        </div>
+      )}
       {maxOffice > 0 && activePeople.length > 0 && (
         <p className="muted small hint">
           <strong>Lugares libres habituales por día (oficina máx. {maxOffice}):</strong>{" "}

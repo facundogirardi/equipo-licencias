@@ -53,6 +53,8 @@ export interface Settings {
   maxOffice: number;
   /** si los miembros pueden cambiar su propia contraseña (cuando no es temporal) */
   allowMemberPasswordChange: boolean;
+  /** fecha (YYYY-MM-DD) desde la cual rige la modalidad presencial / home office definida; vacío = rige siempre */
+  modeEffectiveFrom?: string;
 }
 
 export type AlertKind = "pocos-presenciales" | "oficina-llena";

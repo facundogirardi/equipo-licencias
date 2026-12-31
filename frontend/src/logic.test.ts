@@ -76,6 +76,21 @@ describe("data (reglas semanales)", () => {
     assert.equal(r.alert?.office.length, 3);
     assert.equal(r.accepted, false);
   });
+
+  it("no genera alertas ni exige mínimo antes de modeEffectiveFrom", () => {
+    const ana = makePerson("p1", "Ana", [1, 2, 3, 4, 5]); // 0 días presenciales
+    const people = [makePerson("a", "A", [3, 4, 5]), makePerson("b", "B", [3, 4, 5]), makePerson("c", "C", [3, 4, 5])];
+    const s = emptySchedule({ modeEffectiveFrom: "2027-01-04" });
+    const before = checkWeek(ana, "2026-12-28", s);
+    assert.equal(before.required, 0);
+    assert.equal(before.alerts.length, 0);
+    assert.equal(checkOfficeFull("2026-12-28", people, s, 2).alert, undefined);
+
+    const after = checkWeek(ana, "2027-01-04", s);
+    assert.equal(after.required, 2);
+    assert.equal(after.alerts.length, 1);
+    assert.equal(checkOfficeFull("2027-01-04", people, s, 2).alert?.office.length, 3);
+  });
 });
 
 describe("recommend", () => {

@@ -86,6 +86,14 @@ export function MemberWeekPage({ data, currentUser }: { data: AppData; currentUs
       </div>
 
       {error && <div className="alert">⚠ {error}</div>}
+      {settings.modeEffectiveFrom && settings.modeEffectiveFrom > today && (
+        <div className="effective-banner">
+          <span className="effective-banner-icon" aria-hidden="true">📅</span>
+          <span>
+            La modalidad presencial / home office definida rige a partir del <strong>{formatDate(settings.modeEffectiveFrom)}</strong>.
+          </span>
+        </div>
+      )}
       {weekChecks
         .filter((c) => c.presencial < c.required)
         .map((c) => {

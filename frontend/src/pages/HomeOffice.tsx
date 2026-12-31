@@ -62,7 +62,7 @@ export function HomeOfficePage({ data }: { data: AppData }) {
     isAdmin,
     personName,
   } = data;
-  const { alertWeeks, maxOffice } = settings;
+  const { alertWeeks, maxOffice, modeEffectiveFrom = "" } = settings;
   const today = todayISO();
   const thisMonday = currentWorkMonday(today);
   const [weekStart, setWeekStart] = useState(thisMonday);
@@ -72,7 +72,12 @@ export function HomeOfficePage({ data }: { data: AppData }) {
   const [showRec, setShowRec] = useState(false);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [reasonNote, setReasonNote] = useState("");
+  const [effectiveDraft, setEffectiveDraft] = useState(modeEffectiveFrom);
   const [rangeForm, setRangeForm] = useState({ personId: "", from: thisMonday, to: addDays(thisMonday, 4), homeOffice: true, note: "Licencia médica" });
+
+  useEffect(() => {
+    setEffectiveDraft(modeEffectiveFrom);
+  }, [modeEffectiveFrom]);
 
   const ids = useMemo(() => people.map((p) => p.id), [people]);
   const weekDays = WEEKDAYS.map((w, i) => ({ ...w, date: addDays(weekStart, i) }));
@@ -211,6 +216,12 @@ export function HomeOfficePage({ data }: { data: AppData }) {
 
   const changeSettings = (changes: Partial<typeof settings>) => run("settings", () => saveSettings({ ...settings, ...changes }));
 
+  const saveEffectiveDate = (nextDate: string) =>
+    run("effective", async () => {
+      await saveSettings({ ...settings, modeEffectiveFrom: nextDate });
+      toast(nextDate ? `Modalidad vigente desde el ${formatDate(nextDate)}` : "Fecha de vigencia quitada", "ok");
+    });
+
   /** Acepta la alerta ("permitir"): deja de mostrarse hasta que se deshaga. */
   const acceptAlert = (a: AnyAlert, note: string) =>
     run(`ack_${alertKey(a)}`, async () => {
@@ -279,6 +290,63 @@ export function HomeOfficePage({ data }: { data: AppData }) {
         </div>
       </div>
       {error && <div className="alert">⚠ {error}</div>}
+
+      {/* ---------------- vigencia de la modalidad ---------------- */}
+      <div className="card effective-card">
+        <div className="effective-info">
+          <div className="effective-title">
+            <span className="effective-badge-icon" aria-hidden="true">📅</span>
+            <div>
+              <strong>Vigencia de la modalidad presencial / HO</strong>
+              <p className="muted small">
+                {modeEffectiveFrom ? (
+                  modeEffectiveFrom > today ? (
+                    <>Rige a partir del <strong>{formatDate(modeEffectiveFrom)}</strong>. Las semanas anteriores no generan alertas ni días debidos.</>
+                  ) : (
+                    <>Vigente desde el <strong>{formatDate(modeEffectiveFrom)}</strong>.</>
+                  )
+                ) : (
+                  "Sin fecha definida: la modalidad configurada rige para todas las semanas."
+                )}
+              </p>
+            </div>
+          </div>
+          {modeEffectiveFrom && (
+            <span className={`pill ${modeEffectiveFrom > today ? "pill-effective-future" : "pill-effective-active"}`}>
+              {modeEffectiveFrom > today ? `Desde ${formatDate(modeEffectiveFrom)}` : "Vigente"}
+            </span>
+          )}
+        </div>
+        {isAdmin && (
+          <div className="effective-controls">
+            <label className="inline-field">
+              Rige desde
+              <DateInput value={effectiveDraft} onChange={setEffectiveDraft} />
+            </label>
+            <button
+              type="button"
+              className="small-btn"
+              disabled={busy !== null || effectiveDraft === modeEffectiveFrom}
+              onClick={() => saveEffectiveDate(effectiveDraft)}
+            >
+              Guardar fecha
+            </button>
+            {modeEffectiveFrom && (
+              <button
+                type="button"
+                className="secondary small-btn"
+                disabled={busy !== null}
+                onClick={() => {
+                  setEffectiveDraft("");
+                  saveEffectiveDate("");
+                }}
+              >
+                Quitar fecha
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* ---------------- alertas ---------------- */}
       <div className="section-head">
