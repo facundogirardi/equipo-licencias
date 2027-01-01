@@ -11,7 +11,7 @@ import (
 
 const (
 	DemoUsername = "demo"
-	DemoPassword = "demo-libre-2026"
+	DemoPassword = "Invitado-2026-Libre!"
 )
 
 // SeedDemo carga un usuario invitado y personas ficticias si el almacén está vacío.

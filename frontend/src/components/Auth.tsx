@@ -24,7 +24,7 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const { user } = await api.login("demo", "demo-libre-2026", false);
+      const { user } = await api.login("demo", "Invitado-2026-Libre!", false);
       if (user) onLogin(user);
     } catch (err) {
       setError((err as Error).message);
