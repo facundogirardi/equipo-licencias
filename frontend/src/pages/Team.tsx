@@ -1,15 +1,28 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { ReadOnlyNotice } from "../components/UserMenu";
 import { toast } from "../components/Toast";
+import { downloadLeavesCSV } from "../csv";
 import { workModeInfo, type AppData } from "../data";
 import { WEEKDAYS, formatDate } from "../dates";
 import type { Person } from "../types";
 
 export function TeamPage({ data }: { data: AppData }) {
-  const { allPeople, leaves, settings, reloadPeople, reloadLeaves, isAdmin } = data;
+  const { allPeople, leaves, holidaysByDate, ensureYears, personName, settings, reloadPeople, reloadLeaves, isAdmin } = data;
   const activePeople = allPeople.filter((p) => !p.inactive);
   const { maxOffice } = settings;
+
+  useEffect(() => {
+    const years = new Set<number>();
+    for (const l of leaves) {
+      years.add(Number(l.from.slice(0, 4)));
+      years.add(Number(l.to.slice(0, 4)));
+    }
+    const valid = [...years].filter((y) => y >= 2000 && y <= 2100);
+    if (valid.length > 0) ensureYears(...valid);
+  }, [leaves, ensureYears]);
+
+  const holidaySet = useMemo(() => new Set(holidaysByDate.keys()), [holidaysByDate]);
   // activas primero, después las desactivadas
   const people = [...allPeople].sort((a, b) => Number(a.inactive) - Number(b.inactive));
   const inactiveCount = allPeople.filter((p) => p.inactive).length;
@@ -86,6 +99,16 @@ export function TeamPage({ data }: { data: AppData }) {
             {inactiveCount > 0 && ` ${inactiveCount} desactivada${inactiveCount === 1 ? "" : "s"}.`}
           </p>
         </div>
+        {isAdmin && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => downloadLeavesCSV(leaves, personName, holidaySet, "licencias-equipo.csv")}
+            disabled={leaves.length === 0}
+          >
+            Descargar CSV licencias
+          </button>
+        )}
       </div>
 
       {!isAdmin && <ReadOnlyNotice what="el equipo" />}

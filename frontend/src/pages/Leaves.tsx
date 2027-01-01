@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { DateInput } from "../components/DateInput";
 import { toast } from "../components/Toast";
+import { downloadLeavesCSV } from "../csv";
 import { dayStatus, type AppData } from "../data";
 import {
   addDays,
@@ -207,27 +208,12 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
   }
 
   function exportCSV() {
-    const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
-    const lines = [
-      ["Persona", "Tipo", "Estado", "Desde", "Hasta", "Días hábiles", "Notas"].join(";"),
-      ...filtered.map((l) =>
-        [
-          esc(personName(l.personId)),
-          esc(l.type),
-          l.unofficial ? "No confirmada/estimada" : "Oficial",
-          formatDate(l.from),
-          formatDate(l.to),
-          bd(l),
-          esc(l.notes),
-        ].join(";"),
-      ),
-    ];
-    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `licencias-${filterYear || "todas"}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const suffix = `${filterYear || "todas"}${filterMonth ? `-${filterMonth}` : ""}`;
+    downloadLeavesCSV(filtered, personName, holidaySet, `licencias-${suffix}.csv`);
+  }
+
+  function exportAllCSV() {
+    downloadLeavesCSV(leaves, personName, holidaySet, "licencias-equipo.csv");
   }
 
   const formPeople = allPeople.filter((p) => !p.inactive || p.id === form.personId);
@@ -245,6 +231,11 @@ export function LeavesPage({ data, currentUser }: { data: AppData; currentUser: 
               : "Consultá cómo viene el equipo y cargá licencias no confirmadas/estimadas para coordinar días y evitar superposiciones."}
           </p>
         </div>
+        {isAdmin && (
+          <button type="button" className="secondary" onClick={exportAllCSV} disabled={leaves.length === 0}>
+            Descargar CSV
+          </button>
+        )}
       </div>
 
       {!isAdmin && (

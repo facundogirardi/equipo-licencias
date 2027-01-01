@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildLeavesCSV } from "./csv.ts";
 import { checkOfficeFull, checkWeek, dayStatus, type Schedule } from "./data.ts";
 import { patternLoads, recommend } from "./recommend.ts";
 import type { Person } from "./types.ts";
@@ -107,5 +108,37 @@ describe("recommend", () => {
     assert.equal(rec.feasible, true);
     assert.ok(rec.loads.every((n) => n <= 2));
     assert.equal(rec.loads.reduce((a, b) => a + b, 0), 8);
+  });
+});
+
+describe("csv", () => {
+  it("genera CSV UTF-8 con BOM, escapa comillas y descuenta feriados", () => {
+    const csv = buildLeavesCSV(
+      [
+        {
+          id: "l1",
+          personId: "p1",
+          type: "Vacaciones",
+          from: "2026-12-31",
+          to: "2027-01-01",
+          notes: 'Nota "especial"; prueba',
+          unofficial: false,
+        },
+        {
+          id: "l2",
+          personId: "p2",
+          type: "Estudio / Examen",
+          from: "2027-01-04",
+          to: "2027-01-04",
+          notes: "",
+          unofficial: true,
+        },
+      ],
+      (id) => (id === "p1" ? "Ana Pérez" : "Juan Gómez"),
+      new Set(["2027-01-01"]),
+    );
+    assert.ok(csv.startsWith("\uFEFFPersona;Tipo;Estado;Desde;Hasta;Días hábiles;Notas\r\n"));
+    assert.ok(csv.includes('"Ana Pérez";"Vacaciones";Oficial;31/12/2026;01/01/2027;1;"Nota ""especial""; prueba"'));
+    assert.ok(csv.includes('"Juan Gómez";"Estudio / Examen";No confirmada/estimada;04/01/2027;04/01/2027;1;""'));
   });
 });
