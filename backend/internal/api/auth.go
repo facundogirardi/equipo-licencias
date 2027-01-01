@@ -323,13 +323,25 @@ func view(u model.User) userView {
 	return userView{u.Username, u.Name, u.Role, u.PersonID, u.MustChange, u.Disabled, u.CreatedAt, u.LastLogin}
 }
 
+func (s *Server) demoAllowed(ctx context.Context) bool {
+	if !s.Demo {
+		return false
+	}
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return false
+	}
+	return st.AllowDemoLogin
+}
+
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.currentUser(r)
+	demo := s.demoAllowed(r.Context())
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "demo": s.Demo})
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "demo": demo})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": view(u), "demo": s.Demo})
+	writeJSON(w, http.StatusOK, map[string]any{"user": view(u), "demo": demo})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -342,6 +354,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.ToLower(strings.TrimSpace(in.Username))
+	if name == DemoUsername && !s.demoAllowed(r.Context()) {
+		writeErr(w, http.StatusForbidden, "el ingreso con datos ficticios está deshabilitado por un administrador")
+		return
+	}
 	ip := clientIP(r)
 	if s.Auth.limiter.blocked(name, ip) {
 		writeErr(w, http.StatusTooManyRequests, "demasiados intentos fallidos: esperá 15 minutos y volvé a probar")

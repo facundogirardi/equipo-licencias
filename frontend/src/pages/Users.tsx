@@ -80,6 +80,18 @@ export function UsersPage({
     }
   };
 
+  const toggleDemoLogin = async (checked: boolean) => {
+    setSavingSettings(true);
+    setError(null);
+    try {
+      await onSaveSettings({ ...settings, allowDemoLogin: checked });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   return (
     <section>
       <div className="page-head">
@@ -106,6 +118,21 @@ export function UsersPage({
           {settings.allowMemberPasswordChange
             ? "Los miembros ven el botón «Contraseña» en el encabezado y pueden cambiar su clave cuando quieran."
             : "Oculto para miembros. Solo pueden cambiarla al ingresar con una clave temporal o si un administrador resetea su contraseña."}
+        </p>
+        <hr style={{ margin: "12px 0", border: 0, borderTop: "1px solid var(--border, #e5e7eb)" }} />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!settings.allowDemoLogin}
+            disabled={savingSettings}
+            onChange={(e) => toggleDemoLogin(e.target.checked)}
+          />
+          <span>Permitir ingreso en modo demo (datos ficticios)</span>
+        </label>
+        <p className="muted small">
+          {settings.allowDemoLogin
+            ? "La pantalla de inicio muestra el botón «Entrar a la demo libre»."
+            : "Deshabilitado: el botón de ingreso con datos ficticios está oculto y el usuario demo no puede iniciar sesión."}
         </p>
       </div>
 

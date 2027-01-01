@@ -53,6 +53,8 @@ export interface Settings {
   maxOffice: number;
   /** si los miembros pueden cambiar su propia contraseña (cuando no es temporal) */
   allowMemberPasswordChange: boolean;
+  /** si el ingreso con datos ficticios (usuario demo) está habilitado por el administrador */
+  allowDemoLogin?: boolean;
   /** fecha (YYYY-MM-DD) desde la cual rige la modalidad presencial / home office definida; vacío = rige siempre */
   modeEffectiveFrom?: string;
 }
