@@ -28,22 +28,32 @@ func main() {
 	}
 	defer st.Close()
 
+	demo := os.Getenv("DEMO") == "true"
 	adminPassword := os.Getenv("ADMIN_PASSWORD")
-	if adminPassword == "" {
-		if env("STORE", "json") != "json" {
-			slog.Error("ADMIN_PASSWORD es obligatorio fuera del modo local")
+	if demo {
+		if adminPassword == "" {
+			adminPassword = api.DemoPassword
+		}
+		if err := api.SeedDemo(ctx, st); err != nil {
+			slog.Error("no se pudo cargar la demo", "err", err)
 			os.Exit(1)
 		}
-		adminPassword = "admin"
-		slog.Warn("ADMIN_PASSWORD no está definido: en local el primer usuario es admin con la clave temporal 'admin'")
-	}
-
-	if err := api.EnsureAdmin(ctx, st, env("ADMIN_USERNAME", "admin"), adminPassword); err != nil {
-		slog.Error("no se pudo crear el administrador inicial", "err", err)
-		os.Exit(1)
+	} else {
+		if adminPassword == "" {
+			if env("STORE", "json") != "json" {
+				slog.Error("ADMIN_PASSWORD es obligatorio fuera del modo local")
+				os.Exit(1)
+			}
+			adminPassword = "admin"
+			slog.Warn("ADMIN_PASSWORD no está definido: en local el primer usuario es admin con la clave temporal 'admin'")
+		}
+		if err := api.EnsureAdmin(ctx, st, env("ADMIN_USERNAME", "admin"), adminPassword); err != nil {
+			slog.Error("no se pudo crear el administrador inicial", "err", err)
+			os.Exit(1)
+		}
 	}
 	// SESSION_SECRET firma las sesiones; si no está, se deriva de ADMIN_PASSWORD.
-	srv := &api.Server{Store: st, Holidays: holidays.NewService(), Auth: api.NewAuth(env("SESSION_SECRET", adminPassword))}
+	srv := &api.Server{Store: st, Holidays: holidays.NewService(), Auth: api.NewAuth(env("SESSION_SECRET", adminPassword)), Demo: demo}
 	staticDir := env("STATIC_DIR", "../frontend/dist")
 	if _, err := os.Stat(staticDir); err != nil {
 		slog.Warn("no se encontró el front compilado; solo se sirve la API", "dir", staticDir)

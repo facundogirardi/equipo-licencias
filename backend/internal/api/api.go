@@ -24,6 +24,7 @@ type Server struct {
 	Store    store.Store
 	Holidays *holidays.Service
 	Auth     *Auth
+	Demo     bool
 }
 
 // Handler arma el router: /api/* para la API y el resto sirve el front (SPA).

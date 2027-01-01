@@ -326,10 +326,10 @@ func view(u model.User) userView {
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"user": nil})
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil, "demo": s.Demo})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": view(u)})
+	writeJSON(w, http.StatusOK, map[string]any{"user": view(u), "demo": s.Demo})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { User } from "../types";
 import { IconCalendar } from "./Icons";
@@ -14,6 +14,24 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
   const [remember, setRemember] = useState(saved !== "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/me").then((r) => r.json()).then((d) => setDemo(!!d?.demo)).catch(() => {});
+  }, []);
+
+  async function loginDemo() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { user } = await api.login("demo", "demo-libre-2026", false);
+      if (user) onLogin(user);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +99,11 @@ export function LoginPage({ onLogin }: { onLogin: (u: User) => void }) {
         <button type="submit" disabled={busy}>
           {busy ? "Verificando…" : "Ingresar"}
         </button>
+        {demo && (
+          <button type="button" onClick={loginDemo} disabled={busy}>
+            Entrar a la demo libre (datos ficticios)
+          </button>
+        )}
         <p className="muted small auth-hint">
           No marques "Recordarme" en una computadora compartida. ¿No tenés usuario o te olvidaste la clave? Pedíselo a un administrador.
         </p>
